@@ -1,31 +1,39 @@
 <div id="top">
+  <div class="tabs">
+    <span class="tab on" data-t="edit">Edit</span><span class="tab" data-t="settings">Settings</span>
+    <span class="grow"></span>
+    <span class="refresh" id="reload" title="새로고침 · 업데이트 확인">
+      <svg width="13" height="13" viewBox="0 0 16 16"><path d="M13.6 8.2A5.6 5.6 0 113.2 4.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M2.6 1.6v3.6h3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>새로고침</span>
+    </span>
+  </div>
   <div class="chips">
     <span class="chip off" id="srcChip" title="Source (master clip) grading isn't supported — edits go to the timeline clip">
-      <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="2" width="10" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M3 2v8M9 2v8" stroke="currentColor"/></svg>
+      <svg width="15" height="14" viewBox="0 0 15 14"><rect x="1" y="1.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="7" width="9" height="3.5" fill="currentColor" opacity=".55"/><path d="M1 5h13" stroke="currentColor" stroke-width="1.2"/></svg>
       <span id="srcName">Source</span>
     </span>
     <span class="chip on" id="seqChip">
-      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 3h6M1 6h10M1 9h7" stroke="currentColor" stroke-width="1.3"/></svg>
+      <svg width="15" height="14" viewBox="0 0 15 14"><path d="M7.5 1v12" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="3" width="5" height="2.4" fill="currentColor"/><rect x="9" y="3" width="5" height="2.4" fill="currentColor"/><rect x="2" y="8.5" width="4" height="2.4" fill="currentColor"/><rect x="9" y="8.5" width="4" height="2.4" fill="currentColor"/></svg>
       <span id="seqName">No clip selected</span>
-    </span>
-    <span class="grow"></span>
-    <span class="hic reload" id="reload" title="Refresh panel">
-      <svg width="14" height="14" viewBox="0 0 16 16"><path d="M13.5 8A5.5 5.5 0 113 4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 1.5V5h3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      <i class="corner"></i>
     </span>
   </div>
   <div class="instrow">
     <select id="inst"></select>
-    <span class="hic" id="undoB" title="Undo last panel change (⌘Z in panel)">
-      <svg width="15" height="13" viewBox="0 0 16 14"><path d="M5 2L2 5l3 3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 5H10a4 4 0 010 8H7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-    </span>
-    <span class="hic" id="redoB" title="Redo (⇧⌘Z in panel)">
-      <svg width="15" height="13" viewBox="0 0 16 14"><path d="M11 2l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M13.5 5H6a4 4 0 000 8h3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-    </span>
-    <span class="hic" id="fxAll" title="Bypass / enable all Lumetri sections">fx</span>
+    <span class="hic fx" id="fxAll" title="Bypass / enable Lumetri">fx</span>
     <span class="hic" id="resetAll" title="Reset all Lumetri settings">
-      <svg width="15" height="13" viewBox="0 0 16 14"><path d="M4 2L1.5 4.5 4 7" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5h8a4 4 0 010 8H6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+      <svg width="17" height="14" viewBox="0 0 17 14"><path d="M4.5 1.5L1.5 4.5l3 3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 4.5h8.5a4.2 4.2 0 010 8.4H6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1 13h15" stroke="currentColor" stroke-width="1.3"/></svg>
     </span>
+    <span id="undoB" style="display:none"></span><span id="redoB" style="display:none"></span>
   </div>
   <div id="msg" class="msg"></div>
 </div>
 <div id="root"></div>
+<div id="settings" style="display:none">
+  <div class="setb">
+    <div class="sth">Lumetri Color(2027)</div>
+    <p>Premiere 27에서 사라진 Lumetri Color 패널을 되살린 패널이에요. 선택한 클립(없으면 재생헤드 아래 클립)의 <b>Lumetri Color 효과</b>를 바꿔요. 효과가 없으면 처음 만질 때 자동으로 넣어요.</p>
+    <p>커브: 클릭해서 점 추가 · 드래그 · ⌘클릭 삭제 · 더블클릭 초기화<br>휠·슬라이더: 더블클릭 초기화<br>패널을 클릭한 상태에서 ⌘Z / ⇧⌘Z: 패널에서 만진 것 한 단계씩 되돌리기</p>
+    <p class="dimtxt" id="ver"></p>
+  </div>
+</div>

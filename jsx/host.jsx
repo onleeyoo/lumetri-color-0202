@@ -3,6 +3,35 @@
    Numeric + bool params: DOM component properties.
    Curves / wheels / HSL ranges: QE component text params (getParamValue / setParamValue). */
 
+/* Premiere's ExtendScript engine has no JSON unless another panel happened to load one → bring our own */
+if (typeof JSON !== "object" || !JSON || typeof JSON.stringify !== "function") {
+    JSON = {};
+}
+if (typeof JSON.stringify !== "function") {
+    JSON.stringify = function (v) {
+        function q(str) {
+            return '"' + String(str).replace(/[\\"\u0000-\u001f\u2028\u2029]/g, function (c) {
+                var m = { '"': '\\"', "\\": "\\\\", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[c];
+                return m || "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
+            }) + '"';
+        }
+        function ser(x) {
+            if (x === null || x === undefined) return "null";
+            var t = typeof x;
+            if (t === "number") return isFinite(x) ? String(x) : "null";
+            if (t === "boolean") return x ? "true" : "false";
+            if (t === "string") return q(x);
+            if (x instanceof Array) { var a = []; for (var i = 0; i < x.length; i++) a.push(ser(x[i])); return "[" + a.join(",") + "]"; }
+            if (t === "object") { var o = []; for (var k in x) { if (x.hasOwnProperty(k) && x[k] !== undefined && typeof x[k] !== "function") o.push(q(k) + ":" + ser(x[k])); } return "{" + o.join(",") + "}"; }
+            return "null";
+        }
+        return ser(v);
+    };
+}
+if (typeof JSON.parse !== "function") {
+    JSON.parse = function (t) { return eval("(" + t + ")"); };
+}
+
 var LC0202 = (function () {
     var LUMI = "Lumetri Color";
 
@@ -54,6 +83,12 @@ var LC0202 = (function () {
         vRound: [112, "Roundness", 0],
         vFeather: [113, "Feather", 0]
     };
+    /* keys whose QE name is the FIRST param with that name → QE setParamValue reaches the right one.
+       QE writes are recorded in Premiere's undo history; DOM setValue writes are not. */
+    var QN = { temp: "Temperature", tint: "Tint", sat: "Saturation", exposure: "Exposure", contrast: "Contrast", highlights: "Highlights",
+        shadows: "Shadows", whites: "Whites", blacks: "Blacks", lutIntensity: "Intensity", faded: "Faded Film", cSharpen: "Sharpen",
+        vibrance: "Vibrance", tintBal: "Tint Balance", denoise: "Denoise", blur: "Blur", vAmount: "Amount", vMid: "Midpoint",
+        vRound: "Roundness", vFeather: "Feather" };
     var QSTR = ["RGB Curves", "Hue vs Sat", "Hue vs Hue", "Hue vs Luma", "Luma vs Sat", "Sat vs Sat", "Color Wheels", "HSL Secondary", "Correction"];
 
     function seq() { return app.project.activeSequence; }
@@ -207,7 +242,7 @@ var LC0202 = (function () {
             if (!ls.length) return JSON.stringify({ ok: false, why: "addfail" });
             added = true;
             /* adding the effect is its own step (its own undo entry in Premiere); the panel sends the values in a second call */
-            if (req.nums || req.strs) return JSON.stringify({ ok: true, n: 0, added: true, resend: true, inst: ls.length - 1, count: ls.length });
+            if (req.nums || req.strs || req.commit || req.scommit) return JSON.stringify({ ok: true, n: 0, added: true, resend: true, inst: ls.length - 1, count: ls.length });
         }
         var idx = added ? ls.length - 1 : (req.inst >= 0 && req.inst < ls.length ? req.inst : ls.length - 1);
         var comp = ls[idx];
@@ -224,6 +259,20 @@ var LC0202 = (function () {
             if (qc) for (k in req.strs) {
                 if (!req.strs.hasOwnProperty(k)) continue;
                 try { qc.setParamValue(k, req.strs[k]); touchedQE = true; n++; } catch (e2) {}
+            }
+        }
+        /* commit = end of a gesture: put back the value from before the gesture (not recorded), then write the final
+           value through QE so ONE undo step in Premiere goes back to where the gesture started */
+        if (req.commit || req.scommit) {
+            var it2 = qeItem(tg), qc2 = it2 ? qeLumis(it2)[idx] : null;
+            if (req.commit) for (k in req.commit) {
+                if (!req.commit.hasOwnProperty(k) || !QN[k] || !qc2) continue;
+                var c = req.commit[k], p2 = prop(comp, k);
+                try { if (p2) p2.setValue(c.from, true); qc2.setParamValue(QN[k], String(c.to)); n++; } catch (e3) { try { if (p2) p2.setValue(c.to, true); } catch (e4) {} }
+            }
+            if (req.scommit && qc2) for (k in req.scommit) {
+                if (!req.scommit.hasOwnProperty(k)) continue;
+                try { qc2.setParamValue(k, req.scommit[k].from); qc2.setParamValue(k, req.scommit[k].to); touchedQE = true; n++; } catch (e5) {}
             }
         }
         if (touchedQE && req.nudge !== false) refresh(comp);

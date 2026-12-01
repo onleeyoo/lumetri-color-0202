@@ -132,8 +132,33 @@
 
   /* ---------------- send queue ---------------- */
   var pend = { nums: {}, strs: {} }, sending = false, needState = false;
-  function queueNum(k, v) { pend.nums[k] = v; S.lastTouch = Date.now(); flush(); scheduleCommit(); }
-  function queueStr(k, v) { pend.strs[k] = v; S.lastTouch = Date.now(); flush(); scheduleCommit(); }
+  function queueNum(k, v) { pend.nums[k] = v; gNum[k] = 1; S.lastTouch = Date.now(); flush(); scheduleGesture(); }
+  function queueStr(k, v) { pend.strs[k] = v; gStr[k] = v; S.lastTouch = Date.now(); flush(); scheduleGesture(); }
+
+  /* ---------------- Premiere undo ----------------
+     While dragging, values go out live (not recorded). When the gesture ends (mouse up / short pause) the panel sends a
+     "commit": Premiere gets the before→after change through QE, which IS recorded → one ⌘Z in Premiere = one panel change. */
+  var COMM = { n: {}, s: {} }, gNum = {}, gStr = {}, gT = 0;
+  function scheduleGesture() { clearTimeout(gT); gT = setTimeout(endGesture, 450); }
+  function endGesture() {
+    clearTimeout(gT);
+    var c = {}, sc = {}, any = false;
+    Object.keys(gNum).forEach(function (k) {
+      var to = S.v[k], from = COMM.n[k];
+      if (typeof to === "number" && typeof from === "number" && Math.abs(to - from) > 1e-9) { c[k] = { from: from, to: to }; any = true; }
+      COMM.n[k] = to;
+    });
+    Object.keys(gStr).forEach(function (k) {
+      var to = gStr[k], from = COMM.s[k];
+      if (from !== undefined && from !== to) { sc[k] = { from: from, to: to }; any = true; }
+      COMM.s[k] = to;
+    });
+    gNum = {}; gStr = {};
+    if (!any) return;
+    pend.commit = Object.assign(pend.commit || {}, c); pend.scommit = Object.assign(pend.scommit || {}, sc);
+    flush();
+  }
+  window.addEventListener("mouseup", function () { if (Object.keys(gNum).length || Object.keys(gStr).length) setTimeout(endGesture, 30); });
 
   /* ---------------- history (undo) ----------------
      Premiere doesn't record scripted Lumetri value changes as undo steps, so ⌘Z in Premiere removes the
@@ -190,18 +215,16 @@
     applySnap(hh.list[ni], dir < 0 ? "Undo" : "Redo");
   }
   /* undoing back to "before the panel touched it": values return to defaults, the effect stays (remove it with ⌘Z in Premiere) */
-  document.addEventListener("keydown", function (e) {
-    if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-    if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); panelUndo(e.shiftKey ? 1 : -1); }
-  });
-  try { CEP && CEP.registerKeyEventsInterest && CEP.registerKeyEventsInterest(JSON.stringify([{ keyCode: 6, metaKey: true }, { keyCode: 6, metaKey: true, shiftKey: true }, { keyCode: 90, ctrlKey: true }, { keyCode: 90, ctrlKey: true, shiftKey: true }])); } catch (e) {}
+  /* ⌘Z / ⇧⌘Z are not taken by the panel: they go to Premiere, whose undo history now holds the panel's changes */
   function flush() {
     if (sending) return;
-    var nk = Object.keys(pend.nums).length, sk = Object.keys(pend.strs).length;
-    if (!nk && !sk) { if (needState) { needState = false; pull(); } return; }
+    var nk = Object.keys(pend.nums).length, sk = Object.keys(pend.strs).length, ck = !!(pend.commit || pend.scommit);
+    if (!nk && !sk && !ck) { if (needState) { needState = false; pull(); } return; }
     var req = { inst: S.inst };
     if (nk) req.nums = pend.nums;
     if (sk) req.strs = pend.strs;
+    if (pend.commit && Object.keys(pend.commit).length) req.commit = pend.commit;
+    if (pend.scommit && Object.keys(pend.scommit).length) req.scommit = pend.scommit;
     pend = { nums: {}, strs: {} };
     sending = true;
     host("LC0202.set(" + q(JSON.stringify(req)) + ")").then(function (r) {
@@ -215,6 +238,8 @@
         if (o.resend) {   /* effect was just added → now send the values (newer edits in pend win) */
           if (req.nums) Object.keys(req.nums).forEach(function (k) { if (!(k in pend.nums)) pend.nums[k] = req.nums[k]; });
           if (req.strs) Object.keys(req.strs).forEach(function (k) { if (!(k in pend.strs)) pend.strs[k] = req.strs[k]; });
+          if (req.commit) pend.commit = Object.assign({}, req.commit, pend.commit || {});
+          if (req.scommit) pend.scommit = Object.assign({}, req.scommit, pend.scommit || {});
         }
       }
       flush();
@@ -243,15 +268,6 @@
     }
     document.getElementById("root").classList.remove("dim");
     var changedClip = o.id !== S.clipId;
-    /* Premiere ⌘Z removed the Lumetri effect we added → bring it back with the previous step */
-    if (!changedClip && S.count > 0 && o.count < S.count && !restoring) {
-      var hh = hist();
-      if (hh && hh.i >= 1) {
-        hh.i -= 1;
-        var prev = JSON.parse(hh.list[hh.i]);
-        if (prev.has) { S.count = 0; S.has = false; S.inst = -1; applySnap(hh.list[hh.i], "Undo \u2014 previous Lumetri settings restored"); return; }
-      }
-    }
     S.clipId = o.id; S.clip = o.clip; S.count = o.count; S.has = o.count > 0; S.inst = o.inst;
     $("#srcName").textContent = "Source \u2022 " + (o.src || o.clip);
     $("#seqName").textContent = (o.seq || "Sequence") + " \u2022 " + o.clip;
@@ -265,6 +281,13 @@
     S.corr = strToWheels(S.has ? o.s["Correction"] : "");
     S.hsl = S.has ? (o.s["HSL Secondary"] || "") : "";
     if (changedClip) msg("");
+    if (!Object.keys(gNum).length && !Object.keys(gStr).length) {   /* baseline for the next gesture = what the effect holds now */
+      COMM.n = clone(S.v);
+      COMM.s = {};
+      ["RGB Curves", "Color Wheels", "Correction", "HSL Secondary"].concat(HUE_CURVES.map(function (c) { return c.key; })).forEach(function (k) {
+        COMM.s[k] = S.has ? (o.s[k] || "") : undefined;
+      });
+    }
     renderInst();
     redrawAll();
     if (changedClip) seedHistory();
@@ -574,8 +597,14 @@
       if (openMenu) { closeMenu(); return; }
       list = listLuts(folder);
       var cur = S.v[key] || 0;
-      var m = h("div", "menu");
-      function item(t, isCur, fn) { var it = h("div", "mi" + (isCur ? " cur" : ""), t); it.addEventListener("mouseup", function () { closeMenu(); fn(); }); m.appendChild(it); return it; }
+      var m = h("div", "menu"), openedAt = Date.now(), moved = false, sx = e.clientX, sy = e.clientY;
+      /* the release of the click that opened the menu must not pick the item that appears under the pointer */
+      m.addEventListener("mousemove", function (ev) { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; });
+      function item(t, isCur, fn) {
+        var it = h("div", "mi" + (isCur ? " cur" : ""), t);
+        it.addEventListener("mouseup", function () { if (!moved && Date.now() - openedAt < 600) return; closeMenu(); fn(); });
+        m.appendChild(it); return it;
+      }
       item("None", cur === 0, function () { choose(0); });
       item("[Custom]", cur > list.length, function () {});
       item("Browse…", false, function () {
@@ -1147,6 +1176,16 @@
   });
 
   /* ---------------- header: tabs / fx / reset all ---------------- */
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
+    t.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (x) { x.classList.toggle("on", x === t); });
+      var ed = t.getAttribute("data-t") === "edit";
+      $("#root").style.display = ed ? "" : "none"; $("#settings").style.display = ed ? "none" : "";
+      $(".chips").style.display = ed ? "" : "none"; $(".instrow").style.display = ed ? "" : "none";
+      if (ed) setTimeout(redrawAll, 0);
+    });
+  });
+  try { $("#ver").textContent = "v" + (window.__APP_VER__ || "?") + (window.__INSTALLED_VER__ && window.__INSTALLED_VER__ !== window.__APP_VER__ ? " (설치본 v" + window.__INSTALLED_VER__ + ")" : ""); } catch (e) {}
   $("#undoB").addEventListener("click", function () { panelUndo(-1); });
   $("#redoB").addEventListener("click", function () { panelUndo(1); });
   redrawers.push(function () {
@@ -1181,6 +1220,7 @@
     var done = function () { location.reload(); };
     var L = window.__LOADER__;
     if (!L) { ensureHost(true).then(done, done); return; }
+    $("#reload").classList.add("spin");
     msg("Checking for updates\u2026");
     L.check(function (st, v) {
       if (st === "reinstall") { msg("A new version needs a fresh install \u2014 download the latest installer."); return; }

@@ -1,4 +1,4 @@
-; Lumetri Color(0202) — Windows 설치 프로그램
+; Lumetri Color(2027) — Windows 설치 프로그램
 ; makensis -DVER=1.2.1 -DVER4=1.2.1.0 -DPAY=<패널 폴더> -DOUT=<결과 exe> win.nsi
 Unicode true
 !include "MUI2.nsh"
@@ -14,10 +14,10 @@ Unicode true
   !define PAY "panel"
 !endif
 !ifndef OUT
-  !define OUT "LumetriColor(0202)_Setup_Windows.exe"
+  !define OUT "LumetriColor(2027)_Setup_Windows.exe"
 !endif
 
-!define APPNAME "Lumetri Color(0202)"
+!define APPNAME "Lumetri Color(2027)"
 !define APPKEY "LumetriColor0202"
 !define BUNDLE "com.p0202.lumetri"
 !define PUB "0202 Production"
@@ -49,14 +49,14 @@ VIAddVersionKey "LegalCopyright" "(c) ${PUB}"
 !insertmacro MUI_LANGUAGE "Korean"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString WT ${LANG_KOREAN} "Lumetri Color(0202) 설치"
-LangString WT ${LANG_ENGLISH} "Install Lumetri Color(0202)"
+LangString WT ${LANG_KOREAN} "Lumetri Color(2027) 설치"
+LangString WT ${LANG_ENGLISH} "Install Lumetri Color(2027)"
 LangString WX ${LANG_KOREAN} "프리미어 27에서 사라진 Lumetri Color 패널을 되살린 패널을 설치해요.$\r$\n$\r$\n설치 전에 Premiere Pro를 꼭 종료해 주세요.$\r$\n$\r$\n패널이 바로 열리도록 Adobe 확장 패널 설정(CEP PlayerDebugMode)을 함께 켜요."
-LangString WX ${LANG_ENGLISH} "This installs the Lumetri Color(0202) panel for Premiere Pro.$\r$\n$\r$\nPlease quit Premiere Pro before installing.$\r$\n$\r$\nTo let the panel open, this also turns on the Adobe extension setting (CEP PlayerDebugMode)."
+LangString WX ${LANG_ENGLISH} "This installs the Lumetri Color(2027) panel for Premiere Pro.$\r$\n$\r$\nPlease quit Premiere Pro before installing.$\r$\n$\r$\nTo let the panel open, this also turns on the Adobe extension setting (CEP PlayerDebugMode)."
 LangString FT ${LANG_KOREAN} "설치 완료!"
 LangString FT ${LANG_ENGLISH} "All done!"
-LangString FX ${LANG_KOREAN} "Premiere Pro를 켜고$\r$\n창(Window) > 확장 프로그램(Extensions) > Lumetri Color(0202) 를 열어주세요.$\r$\n$\r$\n새 버전은 패널 오른쪽 위 새로고침 버튼으로 받을 수 있어요."
-LangString FX ${LANG_ENGLISH} "Open Premiere Pro and go to$\r$\nWindow > Extensions > Lumetri Color(0202).$\r$\n$\r$\nPress the refresh button (top right of the panel) to get new versions."
+LangString FX ${LANG_KOREAN} "Premiere Pro를 켜고$\r$\n창(Window) > 확장 프로그램(Extensions) > Lumetri Color(2027) 를 열어주세요.$\r$\n$\r$\n새 버전은 패널 오른쪽 위 새로고침 버튼으로 받을 수 있어요."
+LangString FX ${LANG_ENGLISH} "Open Premiere Pro and go to$\r$\nWindow > Extensions > Lumetri Color(2027).$\r$\n$\r$\nPress the refresh button (top right of the panel) to get new versions."
 LangString PR ${LANG_KOREAN} "Premiere Pro가 켜져 있어요.$\r$\n종료한 뒤 [다시 시도]를 눌러주세요."
 LangString PR ${LANG_ENGLISH} "Premiere Pro is running.$\r$\nQuit it, then press Retry."
 
