@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumetri Color(0202)</title>
+<style id="appcss">html,body{background:#232323;margin:0}</style>
+<style>
+#upd{position:fixed;left:8px;right:8px;bottom:8px;z-index:100;background:#2f3a4a;color:#e8eef7;border:1px solid #3d8ee8;border-radius:6px;padding:8px 10px;font:12px -apple-system,"Apple SD Gothic Neo",sans-serif;display:none;align-items:center;gap:8px}
+#upd b{font-weight:600}#upd .sp{flex:1}#upd button{background:#3d8ee8;border:0;color:#fff;border-radius:4px;padding:4px 10px;font:inherit;cursor:pointer}#upd .x{background:none;color:#9fb0c6;padding:0 4px}
+#boot{color:#777;font:12px -apple-system,sans-serif;padding:14px}
+</style>
+</head>
+<body>
+<div id="boot">Lumetri Color(0202)…</div>
+<div id="app"></div>
+<div id="upd"><span><b id="updV"></b> 업데이트가 준비됐어요</span><span class="sp"></span><button id="updGo">적용</button><button class="x" id="updX">✕</button></div>
+<script>
+/* Lumetri Color(0202) loader
+   - Opens the newest working copy on disk: a downloaded update (<userData>/Adobe/CEP/LumetriColor0202/<ver>/) if it is
+     newer than the installed one, else the copy that came with the installer.
+   - Checks GitHub for a newer version in the background (and when the panel's refresh button is pressed),
+     downloads it, verifies every file, then asks to apply (= reload).
+   - If a downloaded version crashes while starting, it is marked bad and the installed copy is used. */
+(function () {
+  var REPO = "onleeyoo/lumetri-color-0202";
+  var RAW = "https://raw.githubusercontent.com/" + REPO + "/";
+  var FILES = ["app.html", "css/style.css", "js/main.js", "jsx/host.jsx"];
+  var cep = window.__adobe_cep__, fs = window.cep && window.cep.fs;
+
+  function p(x) { return decodeURIComponent(String(x).replace(/^file:\/\//, "")); }
+  function rd(path) { try { var r = fs.readFile(path); return r && r.err === 0 ? String(r.data) : null; } catch (e) { return null; } }
+  function wr(path, t) { try { var r = fs.writeFile(path, t); return r && r.err === 0; } catch (e) { return false; } }
+  function mk(path) { try { fs.makedir(path); } catch (e) {} }
+  function rj(path) { try { return JSON.parse(rd(path)); } catch (e) { return null; } }
+  function cmp(a, b) {
+    a = String(a || "0").split("."); b = String(b || "0").split(".");
+    for (var i = 0; i < Math.max(a.length, b.length); i++) { var x = +a[i] || 0, y = +b[i] || 0; if (x !== y) return x > y ? 1 : -1; }
+    return 0;
+  }
+
+  var EXT = cep ? p(cep.getSystemPath("extension")) : ".";
+  var ROOT = null;
+  try { var ud = p(cep.getSystemPath("userData")); mk(ud + "/Adobe"); mk(ud + "/Adobe/CEP"); ROOT = ud + "/Adobe/CEP/LumetriColor0202"; mk(ROOT); } catch (e) {}
+  var ST_PATH = ROOT ? ROOT + "/state.json" : null;
+  var st = (ST_PATH && rj(ST_PATH)) || {};
+  st.bad = st.bad instanceof Array ? st.bad : [];
+  function save() { if (ST_PATH) wr(ST_PATH, JSON.stringify(st)); }
+
+  var bundled = rj(EXT + "/version.json") || { v: "0" };
+  function validDir(dir, ver) {
+    var vj = rj(dir + "/version.json");
+    if (!vj || vj.v !== ver || !vj.files) return false;
+    for (var i = 0; i < FILES.length; i++) { var t = rd(dir + "/" + FILES[i]); if (t === null || t.length !== vj.files[FILES[i]]) return false; }
+    return true;
+  }
+
+  /* ---------- pick what to start ---------- */
+  var DIR = EXT, VER = bundled.v;
+  if (st.booting && st.booting !== bundled.v) {   /* last start of a downloaded version never finished → bad */
+    if (st.bad.indexOf(st.booting) < 0) st.bad.push(st.booting);
+    if (st.cur === st.booting) st.cur = null;
+  }
+  st.booting = null;
+  if (ROOT && st.cur && cmp(st.cur, bundled.v) > 0 && st.bad.indexOf(st.cur) < 0 && validDir(ROOT + "/" + st.cur, st.cur)) { DIR = ROOT + "/" + st.cur; VER = st.cur; }
+  if (DIR !== EXT) st.booting = VER;
+  save();
+
+  window.__APP_DIR__ = DIR; window.__APP_VER__ = VER; window.__INSTALLED_VER__ = bundled.v;
+
+  function boot(dir) {
+    var html = rd(dir + "/app.html"), css = rd(dir + "/css/style.css"), js = rd(dir + "/js/main.js");
+    if (html === null || js === null) throw new Error("missing files in " + dir);
+    document.getElementById("appcss").textContent = css || "";
+    document.getElementById("boot").style.display = "none";
+    document.getElementById("app").innerHTML = html;
+    (new Function(js))();
+  }
+  try { boot(DIR); }
+  catch (e) {
+    if (DIR !== EXT) {
+      if (st.bad.indexOf(VER) < 0) st.bad.push(VER); st.cur = null; st.booting = null; save();
+      location.reload(); return;
+    }
+    document.getElementById("boot").textContent = "Couldn't start: " + e;
+  }
+  if (DIR !== EXT) setTimeout(function () { st.booting = null; st.ok = VER; save(); }, 4000);
+
+  /* ---------- updates ---------- */
+  function get(url, cb) {
+    var x = new XMLHttpRequest(), done = false;
+    var t = setTimeout(function () { if (!done) { done = true; try { x.abort(); } catch (e) {} cb(null); } }, 20000);
+    x.onreadystatechange = function () { if (x.readyState === 4 && !done) { done = true; clearTimeout(t); cb(x.status === 200 ? x.responseText : null); } };
+    try { x.open("GET", url, true); x.send(); } catch (e) { done = true; clearTimeout(t); cb(null); }
+  }
+  var busy = false;
+  /* cb(state): "none" | "ready" (new version downloaded) | "fail" */
+  function check(cb) {
+    cb = cb || function () {};
+    if (busy || !ROOT) { cb("none"); return; }
+    busy = true;
+    get(RAW + "main/version.json?t=" + Date.now(), function (t) {
+      var vj = null; try { vj = JSON.parse(t); } catch (e) {}
+      if (!vj || !vj.v || !vj.files) { busy = false; cb("fail"); return; }
+      if (cmp(vj.v, VER) <= 0 || st.bad.indexOf(vj.v) >= 0) { busy = false; cb("none"); return; }
+      if (vj.minInstalled && cmp(bundled.v, vj.minInstalled) < 0) { busy = false; cb("reinstall"); return; }
+      if (st.cur === vj.v && validDir(ROOT + "/" + vj.v, vj.v)) { busy = false; cb("ready", vj.v); return; }
+      var tmp = ROOT + "/" + vj.v + ".tmp", got = {}, left = FILES.length, failed = false;
+      mk(tmp); mk(tmp + "/css"); mk(tmp + "/js"); mk(tmp + "/jsx");
+      FILES.forEach(function (f) {
+        get(RAW + "v" + vj.v + "/" + f + "?t=" + Date.now(), function (txt) {
+          if (failed) return;
+          if (txt === null || txt.length !== vj.files[f] || !wr(tmp + "/" + f, txt)) { failed = true; busy = false; cb("fail"); return; }
+          if (--left) return;
+          wr(tmp + "/version.json", JSON.stringify(vj));
+          var dst = ROOT + "/" + vj.v;
+          try { fs.deleteFile(dst); } catch (e) {}
+          var r = fs.rename(tmp, dst);
+          if (!(r && r.err === 0) || !validDir(dst, vj.v)) { busy = false; cb("fail"); return; }
+          st.cur = vj.v; save(); busy = false; cb("ready", vj.v);
+        });
+      });
+    });
+  }
+  function banner(v) {
+    document.getElementById("updV").textContent = "v" + v;
+    document.getElementById("upd").style.display = "flex";
+  }
+  document.getElementById("updGo").onclick = function () { location.reload(); };
+  document.getElementById("updX").onclick = function () { document.getElementById("upd").style.display = "none"; };
+  window.__LOADER__ = { check: check, version: VER, installed: bundled.v };
+  setTimeout(function () { check(function (s, v) { if (s === "ready") banner(v); }); }, 2500);
+  setInterval(function () { check(function (s, v) { if (s === "ready") banner(v); }); }, 3 * 3600 * 1000);
+})();
+</script>
+</body>
+</html>
