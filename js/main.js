@@ -587,7 +587,10 @@
     row.appendChild(dd); parent.appendChild(row);
     var list = listLuts(folder);
 
-    function name() { var i = S.v[key] || 0; return i <= 0 ? "None" : (list[i - 1] ? list[i - 1].name : "[Custom]"); }
+    /* Lumetri's popup value: 0 = None, 1..3 = [Custom] / Browse… / separator, then the LUT list → list item i (0-based) = i + 4
+       (checked in Premiere 27: value 10 = 7th LUT "D-21_delogC…") */
+    var OFF = 4;
+    function name() { var i = S.v[key] || 0; return i <= 0 ? "None" : (list[i - OFF] ? list[i - OFF].name : "[Custom]"); }
     redrawers.push(function () { txt.textContent = name(); });
     function choose(i) { S.v[key] = i; queueNum(key, i); redrawAll(); }
 
@@ -605,18 +608,18 @@
         m.appendChild(it); return it;
       }
       item("None", cur === 0, function () { choose(0); });
-      item("[Custom]", cur > list.length, function () {});
+      item("[Custom]", cur > 0 && !list[cur - OFF], function () {});
       item("Browse…", false, function () {
         var added = addLut(folder);
         if (!added) return;
         list = listLuts(folder);
-        var idx = -1; list.forEach(function (n, i) { if (n.name === added) idx = i + 1; });
+        var idx = -1; list.forEach(function (n, i) { if (n.name === added) idx = i + OFF; });
         if (idx > 0) choose(idx);
         msg("“" + added + "” added. If Lumetri doesn’t pick it up, restart Premiere once.");
       });
       m.appendChild(h("div", "sep"));
       var curEl = null;
-      list.forEach(function (n, i) { var it = item(n.name, cur === i + 1, function () { choose(i + 1); }); if (cur === i + 1) curEl = it; });
+      list.forEach(function (n, i) { var it = item(n.name, cur === i + OFF, function () { choose(i + OFF); }); if (cur === i + OFF) curEl = it; });
       document.body.appendChild(m);
       var r = dd.getBoundingClientRect(), vh = window.innerHeight;
       m.style.left = Math.max(4, r.left - 26) + "px";
