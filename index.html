@@ -27,7 +27,7 @@
   var FILES = ["app.html", "css/style.css", "js/main.js", "jsx/host.jsx"];
   var cep = window.__adobe_cep__, fs = window.cep && window.cep.fs;
 
-  function p(x) { return decodeURIComponent(String(x).replace(/^file:\/\//, "")); }
+  function p(x) { return decodeURIComponent(String(x).replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1"); }
   function rd(path) { try { var r = fs.readFile(path); return r && r.err === 0 ? String(r.data) : null; } catch (e) { return null; } }
   function wr(path, t) { try { var r = fs.writeFile(path, t); return r && r.err === 0; } catch (e) { return false; } }
   function mk(path) { try { fs.makedir(path); } catch (e) {} }

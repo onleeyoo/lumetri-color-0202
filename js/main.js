@@ -19,7 +19,7 @@
   var hostOk = false, hostFresh = false;
   function extPath() {
     if (window.__APP_DIR__) return window.__APP_DIR__;   /* loader: folder of the version that is running (update or installed) */
-    try { return decodeURIComponent(String(CEP.getSystemPath("extension")).replace(/^file:\/\//, "")); } catch (e) { return ""; }
+    try { return decodeURIComponent(String(CEP.getSystemPath("extension")).replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1"); } catch (e) { return ""; }
   }
   function ensureHost(force) {
     if (!hostFresh) { hostFresh = true; force = true; }   /* first call of this panel load: always load our own host (an update may have changed it) */
@@ -42,6 +42,8 @@
     try { if (window.cep_node && window.cep_node.require) return window.cep_node.require(m); } catch (e) {}
     return null;
   }
+  var IS_WIN = /^win/i.test((typeof navigator !== "undefined" && navigator.platform) || "") || (function () { try { return nreq("os").platform() === "win32"; } catch (e) { return false; } })();
+  function penv(k) { try { var pr = typeof process !== "undefined" ? process : nreq("process"); return pr.env[k] || ""; } catch (e) { return ""; } }
   function bad(r) { return !r || /^EvalScript error|^ERR /.test(r); }
 
   /* ---------------- constants ---------------- */
@@ -461,7 +463,26 @@
     "while (!done && Date.now() - t0 < 60000) { $.NSRunLoop.currentRunLoop.runModeBeforeDate($.NSDefaultRunLoopMode, $.NSDate.dateWithTimeIntervalSinceNow(0.05)); }",
     "JSON.stringify(out);"
   ].join("\n");
+  /* Windows: click anywhere on screen (Esc cancels) → colour of the pixel under the cursor */
+  var SAMPLER_PS = [
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;",
+    "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(\"user32.dll\")] public static extern short GetAsyncKeyState(int k);';",
+    "$t=[DateTime]::Now; while([W.K]::GetAsyncKeyState(1) -band 0x8000){Start-Sleep -m 20}",
+    "while($true){ if([W.K]::GetAsyncKeyState(27) -band 0x8000){'null';exit}; if([W.K]::GetAsyncKeyState(1) -band 0x8000){break}; if(([DateTime]::Now-$t).TotalSeconds -gt 60){'null';exit}; Start-Sleep -m 15 }",
+    "$p=[System.Windows.Forms.Cursor]::Position; $b=New-Object System.Drawing.Bitmap 1,1; $g=[System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($p.X,$p.Y,0,0,(New-Object System.Drawing.Size 1,1)); $c=$b.GetPixel(0,0);",
+    "'['+$c.R+','+$c.G+','+$c.B+']'"
+  ].join("\n");
   function sampleColor() {
+    if (IS_WIN) return new Promise(function (res) {
+      try {
+        msg("Click a color anywhere on screen (Esc to cancel)");
+        nreq("child_process").execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", SAMPLER_PS], { timeout: 65000, windowsHide: true }, function (err, out) {
+          msg("");
+          var c = null; try { c = JSON.parse(String(out).trim().split(/\r?\n/).pop()); } catch (e) {}
+          res(c && c.length === 3 ? c.map(function (v) { return v / 255; }) : null);
+        });
+      } catch (e) { msg("Color picker failed: " + e); res(null); }
+    });
     return new Promise(function (res) {
       try {
         var cp = nreq("child_process");
@@ -584,6 +605,7 @@
   }
   function lutUserDir(folder) {
     var os = nreq("os"), path = nreq("path");
+    if (IS_WIN) return path.join(penv("APPDATA") || path.join(os.homedir(), "AppData", "Roaming"), "Adobe", "Common", "LUTs", folder);
     return path.join(os.homedir(), "Library", "Application Support", "Adobe", "Common", "LUTs", folder);
   }
   /* copy a .cube/.look/.3dl into the user LUT folder Premiere scans (it then shows up in Lumetri's list) */
@@ -661,12 +683,22 @@
           var n = f.replace(rx, ""); if (seen[n.toLowerCase()]) return; seen[n.toLowerCase()] = 1; out.push({ name: n, user: user });
         });
       }
-      fs.readdirSync("/Applications").filter(function (d) { return /^Adobe Premiere Pro/.test(d); }).sort().reverse().slice(0, 1).forEach(function (d) {
-        var app = path.join("/Applications", d), inner = fs.readdirSync(app).filter(function (x) { return /\.app$/.test(x); })[0];
-        add(path.join(app, inner || "", "Contents", "Lumetri", "LUTs", folder), false);
-      });
-      add(lutUserDir(folder), true);
-      add(path.join("/Library/Application Support/Adobe/Common/LUTs", folder), true);
+      if (IS_WIN) {
+        var pf = penv("ProgramFiles") || "C:\\Program Files";
+        var adobe = path.join(pf, "Adobe");
+        if (fs.existsSync(adobe)) fs.readdirSync(adobe).filter(function (d) { return /^Adobe Premiere Pro/.test(d); }).sort().reverse().slice(0, 1).forEach(function (d) {
+          add(path.join(adobe, d, "Lumetri", "LUTs", folder), false);
+        });
+        add(lutUserDir(folder), true);
+        add(path.join(adobe, "Common", "LUTs", folder), true);
+      } else {
+        fs.readdirSync("/Applications").filter(function (d) { return /^Adobe Premiere Pro/.test(d); }).sort().reverse().slice(0, 1).forEach(function (d) {
+          var app = path.join("/Applications", d), inner = fs.readdirSync(app).filter(function (x) { return /\.app$/.test(x); })[0];
+          add(path.join(app, inner || "", "Contents", "Lumetri", "LUTs", folder), false);
+        });
+        add(lutUserDir(folder), true);
+        add(path.join("/Library/Application Support/Adobe/Common/LUTs", folder), true);
+      }
       /* Premiere shows one list, sorted case-insensitively */
       return out.sort(function (a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; });
     } catch (e) { return []; }
