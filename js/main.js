@@ -647,13 +647,13 @@
   function addLut(folder) {
     try {
       var fs = nreq("fs"), path = nreq("path");
-      var r = window.cep.fs.showOpenDialogEx(false, false, "Choose a LUT (.cube / .look / .3dl)", "", ["cube", "look", "3dl", "CUBE"]);
+      var r = window.cep.fs.showOpenDialogEx(false, false, "Choose a LUT (.cube / .look / .3dl)", "", ["cube", "look", "3dl", "itx", "CUBE"]);
       var f = r && r.data && r.data[0];
       if (!f) return null;
       var dir = lutUserDir(folder);
       fs.mkdirSync(dir, { recursive: true });
       fs.copyFileSync(f, path.join(dir, path.basename(f)));
-      return path.basename(f).replace(/\.(cube|look|3dl)$/i, "");
+      return path.basename(f).replace(/\.(cube|look|3dl|itx|ilut|lut|csp)$/i, "");
     } catch (e) { msg("Couldn't add LUT: " + e); return null; }
   }
 
@@ -711,7 +711,7 @@
     try {
       var fs = nreq("fs"), path = nreq("path");
       if (!fs) return [];
-      var rx = /\.(cube|look|3dl)$/i, out = [], seen = {};
+      var rx = /\.(cube|look|3dl|itx|ilut|lut|csp)$/i, out = [], seen = {};
       function add(dir, user) {
         if (!fs.existsSync(dir)) return;
         fs.readdirSync(dir).filter(function (f) { return rx.test(f) && f[0] !== "."; }).forEach(function (f) {
