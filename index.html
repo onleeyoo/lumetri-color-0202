@@ -86,11 +86,11 @@
   if (DIR !== EXT) setTimeout(function () { st.booting = null; st.ok = VER; save(); }, 4000);
 
   /* ---------- updates ---------- */
-  function get(url, cb) {
+  function get(url, cb, hdr) {
     var x = new XMLHttpRequest(), done = false;
     var t = setTimeout(function () { if (!done) { done = true; try { x.abort(); } catch (e) {} cb(null); } }, 20000);
     x.onreadystatechange = function () { if (x.readyState === 4 && !done) { done = true; clearTimeout(t); cb(x.status === 200 ? x.responseText : null); } };
-    try { x.open("GET", url, true); x.send(); } catch (e) { done = true; clearTimeout(t); cb(null); }
+    try { x.open("GET", url, true); if (hdr) for (var h in hdr) x.setRequestHeader(h, hdr[h]); x.send(); } catch (e) { done = true; clearTimeout(t); cb(null); }
   }
   var busy = false;
   /* cb(state): "none" | "ready" (new version downloaded) | "fail" */
@@ -98,7 +98,13 @@
     cb = cb || function () {};
     if (busy || !ROOT) { cb("none"); return; }
     busy = true;
-    get(RAW + "main/version.json?t=" + Date.now(), function (t) {
+    /* version.json: GitHub API first (no CDN cache → a new release is seen right away), raw file as fallback */
+    function getVer(cb2) {
+      get("https://api.github.com/repos/" + REPO + "/contents/version.json?ref=main", function (t) {
+        if (t) cb2(t); else get(RAW + "main/version.json?t=" + Date.now(), cb2);
+      }, { "Accept": "application/vnd.github.raw" });
+    }
+    getVer(function (t) {
       var vj = null; try { vj = JSON.parse(t); } catch (e) {}
       if (!vj || !vj.v || !vj.files) { busy = false; cb("fail"); return; }
       if (cmp(vj.v, VER) <= 0 || st.bad.indexOf(vj.v) >= 0) { busy = false; cb("none"); return; }
