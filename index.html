@@ -107,7 +107,7 @@
       var tmp = ROOT + "/" + vj.v + ".tmp", got = {}, left = FILES.length, failed = false;
       mk(tmp); mk(tmp + "/css"); mk(tmp + "/js"); mk(tmp + "/jsx");
       FILES.forEach(function (f) {
-        get(RAW + "v" + vj.v + "/" + f + "?t=" + Date.now(), function (txt) {
+        get(RAW + "main/releases/" + vj.v + "/" + f + "?t=" + Date.now(), function (txt) {
           if (failed) return;
           if (txt === null || txt.length !== vj.files[f] || !wr(tmp + "/" + f, txt)) { failed = true; busy = false; cb("fail"); return; }
           if (--left) return;
