@@ -666,14 +666,37 @@
     var reset = h("button", "btn", "Reset");
     r.appendChild(auto); r.appendChild(reset); b.appendChild(r);
     var KEYS = ["temp", "tint", "sat", "exposure", "contrast", "highlights", "shadows", "whites", "blacks"];
-    auto.addEventListener("click", function () { msg("Auto tone isn't available from a panel in Premiere 27."); setTimeout(function () { msg(""); }, 2500); });
+    auto.addEventListener("click", function () { safe(autoTone); });
+    /* Auto = Premiere's own Lumetri Auto (same values as pressing Auto in Effect Controls, one ⌘Z to undo) */
+    var autoBusy = false;
+    function autoTone() {
+      if (autoBusy) return;
+      if (!S.clipId) { msg("Select a clip in the timeline."); return; }
+      autoBusy = true; auto.disabled = true;
+      var before = JSON.stringify(KEYS.map(function (k) { return S.v[k]; }));
+      function done(t) { autoBusy = false; auto.disabled = false; msg(t || ""); if (t) setTimeout(function () { if ($("#msg").textContent === t) msg(""); }, 2600); }
+      msg("Auto\u2026");
+      ensureHost().then(function () { return host("LC0202.autoTone(" + S.inst + ")"); }).then(function (r) {
+        if (r !== "ok") { done("Auto failed (" + (r || "no response") + ")"); return; }
+        var tries = 0;
+        (function wait() {   /* Premiere analyses the frame in the background → read back until the values arrive */
+          pull(true).then(function () {
+            var now = JSON.stringify(KEYS.map(function (k) { return S.v[k]; }));
+            if ((now !== before && S.v.autoPressed) || ++tries > 20) {
+              COMM.n = clone(S.v);
+              done(now !== before ? "" : "Auto: no change");
+            } else setTimeout(wait, 300);
+          });
+        })();
+      });
+    }
     reset.addEventListener("click", function () {
       KEYS.forEach(function (k) { S.v[k] = DEF[k]; queueNum(k, DEF[k]); });
       redrawAll();
     });
     redrawers.push(function () { reset.disabled = KEYS.every(function (k) { return Math.abs((S.v[k] || 0) - DEF[k]) < 1e-6; }); });
     var ir = slider(b, "Intensity", "lutIntensity", 0, 100);
-    redrawers.push(function () { ir.classList.toggle("off", !S.v.inLut); });
+    redrawers.push(function () { ir.classList.toggle("off", !S.v.autoPressed); });   /* Lumetri: Intensity of the Auto result, active once Auto was used */
     var c = sub(b, "Color");
     var wb = h("div", "row wbrow");
     wb.appendChild(h("div", "lab", "White Balance"));
@@ -1183,6 +1206,16 @@
     resetBtn(b, ["vAmount", "vMid", "vRound", "vFeather"]);
   });
 
+  /* Info tab links → default browser */
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest(".lnk");
+    if (!a) return;
+    e.preventDefault();
+    var u = a.getAttribute("data-url");
+    try { if (window.cep && window.cep.util && window.cep.util.openURLInDefaultBrowser) { window.cep.util.openURLInDefaultBrowser(u); return; } } catch (x) {}
+    try { nreq("child_process").exec((IS_WIN ? 'start "" ' : "open ") + '"' + u + '"'); } catch (x2) {}
+  });
+
   /* ---------------- header: tabs / fx / reset all ---------------- */
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
     t.addEventListener("click", function () {
@@ -1223,6 +1256,7 @@
     S.hsl = hslToStr(HSL_DEF); pend.strs["HSL Secondary"] = S.hsl;
     S.lastTouch = Date.now(); flush(); redrawAll();
   });
+  try { $("#reload2").addEventListener("click", function () { $("#reload2").classList.add("spin"); $("#reload").click(); }); } catch (e) {}
   /* refresh: reload the host script (jsx) and the panel itself */
   $("#reload").addEventListener("click", function () {
     var done = function () { location.reload(); };

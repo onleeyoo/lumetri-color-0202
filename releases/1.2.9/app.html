@@ -1,0 +1,45 @@
+<div id="top">
+  <div class="tabs">
+    <span class="tab on" data-t="edit">Edit</span><span class="tab" data-t="settings">Info</span>
+    <span class="grow"></span>
+    <span class="refresh" id="reload" title="새로고침 · 업데이트 확인">
+      <svg width="13" height="13" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 1.4v3.2H9.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>새로고침</span>
+    </span>
+  </div>
+  <div class="chips">
+    <span class="chip off" id="srcChip" title="Source (master clip) grading isn't supported — edits go to the timeline clip">
+      <svg width="15" height="14" viewBox="0 0 15 14"><rect x="1" y="1.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="7" width="9" height="3.5" fill="currentColor" opacity=".55"/><path d="M1 5h13" stroke="currentColor" stroke-width="1.2"/></svg>
+      <span id="srcName">Source</span>
+    </span>
+    <span class="chip on" id="seqChip">
+      <svg width="15" height="14" viewBox="0 0 15 14"><path d="M7.5 1v12" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="3" width="5" height="2.4" fill="currentColor"/><rect x="9" y="3" width="5" height="2.4" fill="currentColor"/><rect x="2" y="8.5" width="4" height="2.4" fill="currentColor"/><rect x="9" y="8.5" width="4" height="2.4" fill="currentColor"/></svg>
+      <span id="seqName">No clip selected</span>
+      <i class="corner"></i>
+    </span>
+  </div>
+  <div class="instrow">
+    <select id="inst"></select>
+    <span class="hic fx" id="fxAll" title="Bypass / enable Lumetri">fx</span>
+    <span class="hic" id="resetAll" title="Reset all Lumetri settings">
+      <svg width="17" height="14" viewBox="0 0 17 14"><path d="M4.5 1.5L1.5 4.5l3 3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 4.5h8.5a4.2 4.2 0 010 8.4H6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1 13h15" stroke="currentColor" stroke-width="1.3"/></svg>
+    </span>
+    <span id="undoB" style="display:none"></span><span id="redoB" style="display:none"></span>
+  </div>
+  <div id="msg" class="msg"></div>
+</div>
+<div id="root"></div>
+<div id="settings" style="display:none">
+  <div class="setb">
+    <div class="sth">Lumetri Color(2027)</div>
+    <p>Adobe Premiere Pro 2027에서 사라진 Lumetri Color 패널을 되살린 패널이에요.<br>새로운 Color Tab이 너무 불편해서 만들었어요.</p>
+    <p>오류가 있다면 아래 링크로 문의주시면 해결해 보겠습니다.<br>다같이 행복한 영상제작 Life 되자구요!</p>
+    <p class="en">This panel brings back the Lumetri Color panel that disappeared in Adobe Premiere Pro 2027.<br>I made it because the new Color tab was just too inconvenient.</p>
+    <p class="en">If you run into any problems, contact me through the link below and I'll do my best to fix it.<br>Let's all have a happy video-making life!</p>
+    <p>문의(Contact) : <a class="lnk" data-url="https://pf.kakao.com/_cLTxnX">카카오톡 채널 (KakaoTalk Channel)</a><br>제작자(Creator) : <a class="lnk" data-url="https://www.instagram.com/yooj2_2">@yooj2_2</a></p>
+    <div class="inforow">
+      <button class="btn" id="reload2"><svg width="13" height="13" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 1.4v3.2H9.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>새로고침 · 업데이트 확인 (Refresh · Check for updates)</span></button>
+    </div>
+    <p class="dimtxt" id="ver"></p>
+  </div>
+</div>

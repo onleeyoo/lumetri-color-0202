@@ -156,3 +156,10 @@ canvas { display: block; }
 .hic.fx { font-size: 16px; color: #8e8e8e; }
 #settings .setb { padding: 6px 14px; color: #b5b5b5; line-height: 1.55; }
 #settings .sth { color: #e0e0e0; font-weight: 600; margin-bottom: 6px; }
+
+#settings .lnk { color: #5aa2ff; cursor: pointer; text-decoration: underline; }
+#settings .lnk:hover { color: #8cc0ff; }
+#settings .en { color: #9a9a9a; }
+#settings .inforow { margin: 14px 0 6px; }
+#settings .inforow .btn { height: 28px; }
+#reload2.spin svg { animation: spin .8s linear infinite; }

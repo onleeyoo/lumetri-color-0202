@@ -223,9 +223,18 @@ var LC0202 = (function () {
             try { r.v[k] = p.getValue(); } catch (e) {}
         }
         try {
+            var aps = comp.properties;
+            for (var ai = aps.numItems - 1; ai >= 0; ai--) if (aps[ai].displayName === "Auto Tone Analytics Data") { r.v.autoPressed = /"mAutoTonePressed"\s*:\s*true/.test(String(aps[ai].getValue())); break; }
+        } catch (eA) {}
+        try {
             var it = qeItem(tg), ql = it ? qeLumis(it) : [];
             var qc = ql[r.inst];
             if (qc) for (var j = 0; j < QSTR.length; j++) { try { r.s[QSTR[j]] = String(qc.getParamValue(QSTR[j])); } catch (e2) {} }
+            /* numbers changed by ⌘Z in Premiere (undo of a QE commit) can still read old through the DOM → take the QE value */
+            if (qc) for (var qk in QN) {
+                if (!QN.hasOwnProperty(qk)) continue;
+                try { var qv = parseFloat(String(qc.getParamValue(QN[qk]))); if (!isNaN(qv) && isFinite(qv)) r.v[qk] = qv; } catch (e6) {}
+            }
         } catch (e3) { r.qeErr = String(e3); }
         return JSON.stringify(r);
     }
@@ -279,6 +288,21 @@ var LC0202 = (function () {
         return JSON.stringify({ ok: true, n: n, added: added, inst: idx, count: ls.length });
     }
 
+    /* Lumetri's own Auto: the unnamed button right after the first "HDR White" (index 9 in Premiere 27).
+       Setting it true makes Premiere run its Auto Tone and write the Basic Correction values itself
+       → identical to pressing Auto in Effect Controls, and ONE undo step. */
+    function autoTone(inst) {
+        var tg = target();
+        if (!tg) return "noclip";
+        var ls = lumis(tg.clip);
+        if (!ls.length) { addLumetri(tg); ls = lumis(tg.clip); if (!ls.length) return "addfail"; }
+        var comp = pick(ls, inst), ps = comp.properties, bi = -1;
+        for (var i = 0; i < ps.numItems; i++) { if (ps[i].displayName === "HDR White") { bi = i + 1; break; } }
+        if (bi < 0 || bi >= ps.numItems) bi = 9;
+        try { ps[bi].setValue(true, true); } catch (e) { return "err " + e; }
+        return "ok";
+    }
+
     function setColor(key, r, g, b, inst) {
         var tg = target();
         if (!tg) return "noclip";
@@ -298,11 +322,22 @@ var LC0202 = (function () {
         return "ok";
     }
 
+    /* Auto tone: export the frame at the playhead as PNG (the panel analyses it) */
+    function frame(path) {
+        var s = seq();
+        if (!s) return "noseq";
+        app.enableQE();
+        var qs = qe.project.getActiveSequence();
+        if (!qs) return "noseq";
+        qs.exportFramePNG(qs.CTI.timecode, path);
+        return "ok";
+    }
+
     function sig() {
         var tg = target();
         if (!tg) return seq() ? "noclip" : "noseq";
         return tg.clip.nodeId + "|" + lumis(tg.clip).length;
     }
 
-    return { state: state, set: set, sig: sig, setColor: setColor, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
+    return { state: state, set: set, sig: sig, frame: frame, setColor: setColor, autoTone: autoTone, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
 })();
