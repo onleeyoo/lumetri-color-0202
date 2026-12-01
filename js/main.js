@@ -108,6 +108,10 @@
     });
     return out;
   }
+  /* hue curves: Lumetri stores x with red at 0, but draws them with red in the middle (cyan at the edges)
+     → shift by half a turn between what is stored and what is drawn (checked by rendering in Premiere 27) */
+  function hcFromData(def, pts) { return def.cyc ? pts.map(function (p) { return [((p[0] + 0.5) % 1 + 1) % 1, p[1]]; }) : pts; }
+  function hcToData(def, pts) { return (def.cyc ? pts.map(function (p) { return [((p[0] + 0.5) % 1 + 1) % 1, p[1]]; }) : pts).sort(function (a, b) { return a[0] - b[0]; }); }
   function hcToStr(p) { return p.length + ":" + p.map(function (pt) { return f2(pt[0]) + "," + f2(pt[1]) + ","; }).join(""); }
   function strToHc(s) {
     var m = /^(\d+):(.*)$/.exec(s || "");
@@ -193,7 +197,7 @@
     S.v = o.v; S.rgb = o.rgb; S.hc = o.hc; S.wheels = o.wheels; S.corr = o.corr; S.hsl = o.hsl;
     Object.keys(S.v).forEach(function (k) { if (k in DEF) pend.nums[k] = S.v[k]; });
     pend.strs["RGB Curves"] = rgbToStr(S.rgb);
-    HUE_CURVES.forEach(function (c) { pend.strs[c.key] = hcToStr(S.hc[c.key] || []); });
+    HUE_CURVES.forEach(function (c) { pend.strs[c.key] = hcToStr(hcToData(c, S.hc[c.key] || [])); });
     pend.strs["Color Wheels"] = wheelsToStr(S.wheels);
     pend.strs["Correction"] = wheelsToStr(S.corr);
     if (S.hsl) pend.strs["HSL Secondary"] = S.hsl;
@@ -276,7 +280,7 @@
     if (S.has) for (var k in o.v) { if (o.v.hasOwnProperty(k)) v[k] = o.v[k]; }
     S.v = v;
     S.rgb = S.has ? strToRgb(o.s["RGB Curves"]) : clone(IDENT_RGB);
-    HUE_CURVES.forEach(function (c) { S.hc[c.key] = S.has ? strToHc(o.s[c.key]) : []; });
+    HUE_CURVES.forEach(function (c) { S.hc[c.key] = S.has ? hcFromData(c, strToHc(o.s[c.key])) : []; });
     S.wheels = strToWheels(S.has ? o.s["Color Wheels"] : "");
     S.corr = strToWheels(S.has ? o.s["Correction"] : "");
     S.hsl = S.has ? (o.s["HSL Secondary"] || "") : "";
@@ -882,8 +886,7 @@
       });
     }
     function send() {
-      var pts = S.hc[def.key].slice().sort(function (a, b) { return a[0] - b[0]; });
-      queueStr(def.key, hcToStr(pts));
+      queueStr(def.key, hcToStr(hcToData(def, S.hc[def.key])));
     }
     function hit(x, y) {
       var pts = S.hc[def.key];
@@ -1040,8 +1043,9 @@
     [[0, "#8b1a14"], [60, "#7d7a1c"], [120, "#2f7a1f"], [180, "#2e7d80"], [240, "#1426e0"], [300, "#6e1a7d"], [-1, "#c9c9cf"]].forEach(function (p) {
       var dd = h("span", "hdot"); dd.style.background = p[1];
       dd.addEventListener("click", function () {
-        if (p[0] < 0) S.hk = { H: [0.5, 1, 0], S: [0.05, 0.12, 0.08], L: [0.5, 1, 0] };
-        else S.hk = { H: [p[0] / 360, 0.1, 0.06], S: [0.6, 0.8, 0.1], L: [0.5, 0.9, 0.1] };
+        /* same values Premiere writes for its own preset dots (read back from Premiere 27) */
+        if (p[0] < 0) S.hk = { H: [0.5, 0.5, 0.5], S: [0.5, 0.5, 0.5], L: [0.5, 0, 0] };
+        else S.hk = { H: [p[0] / 360, 0.08, 0.13], S: [0.5, 0.5, 0.5], L: [0.5, 0.5, 0.5] };
         sendKey();
       });
       dots.appendChild(dd);
@@ -1077,9 +1081,10 @@
       c.clearRect(0, 0, W, H);
       for (var x = 0; x <= L; x++) { var col = grad(B.kind, x / L); c.fillStyle = "rgb(" + col + ")"; c.fillRect(g.x0 + x, 25, 1, 3); }
       function X(t) { return g.x0 + (((t % 1) + 1) % 1) * L; }
-      var cen = v[0], half = v[1] / 2, soft = v[2];
+      /* Lumetri: [centre, inner half-width (top ▼), outer half-width (bottom ▲)] */
+      var cen = v[0], half = v[1], outer = Math.max(v[1], v[2]);
       if (B.kind !== "hue") { cen = clamp(cen, 0, 1); }
-      var tl = cen - half, tr = cen + half, bl = tl - soft, br = tr + soft;
+      var tl = cen - half, tr = cen + half, bl = cen - outer, br = cen + outer;
       if (B.kind !== "hue") { tl = clamp(tl, 0, 1); tr = clamp(tr, 0, 1); bl = clamp(bl, 0, 1); br = clamp(br, 0, 1); }
       c.fillStyle = "#6c6c6c";
       function triDown(x) { c.beginPath(); c.moveTo(x - 6, 2); c.lineTo(x + 6, 2); c.lineTo(x, 10); c.closePath(); c.fill(); }
@@ -1094,33 +1099,34 @@
         if (e.button) return;
         var r = cv.getBoundingClientRect(), g = geo(cv), L = g.x1 - g.x0, v = S.hk[k];
         var t = (e.clientX - r.left - g.x0) / L, y = e.clientY - r.top;
-        var half = v[1] / 2, soft = v[2];
+        var half = v[1], soft = Math.max(v[1], v[2]);
         function dist(a, b2) { var d = Math.abs(a - b2); return k === "H" ? Math.min(d, 1 - d) : d; }
         var mode = "c";
         if (y < 12) mode = dist(t, v[0] - half) < 0.03 ? "tl" : dist(t, v[0] + half) < 0.03 ? "tr" : "c";
-        else if (y > 20) mode = dist(t, v[0] - half - soft) < 0.03 ? "bl" : dist(t, v[0] + half + soft) < 0.03 ? "br" : "c";
+        else if (y > 20) mode = dist(t, v[0] - soft) < 0.03 ? "bl" : dist(t, v[0] + soft) < 0.03 ? "br" : "c";
         var t0 = t, c0 = v[0];
         drag(function (ev) {
           var tt = (ev.clientX - r.left - g.x0) / L;
           if (mode === "c") { var nc = c0 + (tt - t0); v[0] = k === "H" ? ((nc % 1) + 1) % 1 : clamp(nc, 0, 1); }
-          else if (mode === "tl" || mode === "tr") v[1] = clamp(Math.abs(tt - v[0]) * 2, 0, 1);
-          else v[2] = clamp(Math.abs(tt - v[0]) - v[1] / 2, 0, 1);
+          else if (mode === "tl" || mode === "tr") { v[1] = clamp(Math.abs(tt - v[0]), 0, 0.5); if (v[2] < v[1]) v[2] = v[1]; }
+          else v[2] = clamp(Math.max(v[1], Math.abs(tt - v[0])), 0, 0.5);
           sendKey();
         });
       });
       cv.addEventListener("dblclick", function () { S.hk[k] = clone(HSL_DEF[k]); sendKey(); });
     }
     function pickKey(mode, hsl) {
-      var val = { H: hsl[0] / 360, S: hsl[1], L: hsl[2] }, W0 = { H: 0.08, S: 0.35, L: 0.4 }, SF = { H: 0.05, S: 0.1, L: 0.1 };
+      var val = { H: hsl[0] / 360, S: hsl[1], L: hsl[2] }, IN = { H: 0.04, S: 0.15, L: 0.2 }, OUT = { H: 0.08, S: 0.3, L: 0.35 };
       ["H", "S", "L"].forEach(function (k) {
         var v = S.hk[k], x = val[k];
-        if (mode === "set" || v[1] <= 0) { S.hk[k] = [x, W0[k], SF[k]]; return; }
-        var lo = v[0] - v[1] / 2, hi = v[0] + v[1] / 2;
+        if (mode === "set" || v[1] <= 0) { S.hk[k] = [x, IN[k], OUT[k]]; return; }
+        var lo = v[0] - v[1], hi = v[0] + v[1], pad = v[2] - v[1];
         if (k === "H") { var d = x - v[0]; d = ((d + 0.5) % 1 + 1) % 1 - 0.5; x = v[0] + d; }
         if (mode === "add") { lo = Math.min(lo, x - 0.02); hi = Math.max(hi, x + 0.02); }
         else { if (x - lo < hi - x) lo = Math.min(hi, x + 0.02); else hi = Math.max(lo, x - 0.02); }
-        var c = (lo + hi) / 2; if (k === "H") c = ((c % 1) + 1) % 1; else c = clamp(c, 0, 1);
-        S.hk[k] = [c, clamp(hi - lo, 0, 1), v[2]];
+        var c = (lo + hi) / 2; c = k === "H" ? ((c % 1) + 1) % 1 : clamp(c, 0, 1);
+        var half = clamp((hi - lo) / 2, 0, 0.5);
+        S.hk[k] = [c, half, clamp(half + Math.max(pad, 0), 0, 0.5)];
       });
     }
     redrawers.push(function () { if (!S._hkDrag) S.hk = strToHsl(S.hsl); drawBars(); });
