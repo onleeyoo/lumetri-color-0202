@@ -1,7 +1,7 @@
 {
- "v": "1.2.9",
+ "v": "1.2.10",
  "files": {
-  "app.html": 3609,
+  "app.html": 3630,
   "css/style.css": 11361,
   "js/main.js": 69892,
   "jsx/host.jsx": 15841
