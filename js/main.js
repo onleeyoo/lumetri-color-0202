@@ -577,7 +577,6 @@
   function closeMenu() { if (openMenu) { openMenu.remove(); openMenu = null; } }
   document.addEventListener("mousedown", function (e) { if (openMenu && !openMenu.contains(e.target)) closeMenu(); }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
-  window.addEventListener("blur", closeMenu);
 
   function lutSelect(parent, label, key, folder) {
     var row = h("div", "selrow");
