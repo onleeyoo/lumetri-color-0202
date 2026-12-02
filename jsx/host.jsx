@@ -342,9 +342,11 @@ var LC0202 = (function () {
             var p = L[j].properties;
             for (var k = 0; k < p.numItems; k++) {
                 var v; try { v = p[k].getValue(); } catch (e) { continue; }
-                var t = String(v);
-                for (var c = 0; c < t.length; c++) h = (h * 31 + t.charCodeAt(c)) | 0;
-                h = (h * 31 + 7) | 0;
+                var x;
+                if (typeof v === "number") x = Math.round(v * 10000);
+                else if (v === true || v === false) x = v ? 1 : 2;
+                else { var t = String(v); x = t.length; for (var c = 0; c < t.length && c < 64; c++) x = (x * 31 + t.charCodeAt(c)) | 0; }
+                h = (h * 31 + x) | 0;
             }
         }
         return tg.clip.nodeId + "|" + L.length + "|" + h;
