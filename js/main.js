@@ -983,9 +983,7 @@
       /* hole: dark, tinted by the current colour */
       ctx.beginPath(); ctx.arc(R, R, ir, 0, Math.PI * 2);
       var active = v.m > 0.0005;
-      if (active) { var tc = hsv(v.a, 1, 1), k = Math.min(1, v.m * 1.6) * 0.55; ctx.fillStyle = "rgb(" + [Math.round(17 + (tc[0] - 17) * k), Math.round(17 + (tc[1] - 17) * k), Math.round(17 + (tc[2] - 17) * k)] + ")"; }
-      else ctx.fillStyle = "#111";
-      ctx.fill();
+      ctx.fillStyle = "#111"; ctx.fill();          /* the centre stays dark, like Lumetri */
       var px = R + Math.cos(rad) * v.m * (R - 4), py = R - Math.sin(rad) * v.m * (R - 4);
       ctx.strokeStyle = active ? "#fff" : "rgba(255,255,255,.5)"; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py); ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6); ctx.stroke();
@@ -1284,6 +1282,17 @@
   setInterval(tick, 350);
   setInterval(slowTick, 1500);
   window.addEventListener("resize", function () { redrawAll(); });
+
+  /* CEP sometimes opens the panel without painting it (blank panel until resized) → nudge a repaint a few times */
+  function repaint() {
+    try {
+      var b = document.body; b.style.opacity = "0.999"; void b.offsetHeight;
+      requestAnimationFrame(function () { b.style.opacity = ""; redrawAll(); });
+    } catch (e) {}
+  }
+  [200, 800, 2000, 4000].forEach(function (t) { setTimeout(repaint, t); });
+  window.addEventListener("focus", repaint);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) repaint(); });
 
   redrawAll();
   pull(true);

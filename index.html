@@ -26,6 +26,9 @@
   var RAW = "https://raw.githubusercontent.com/" + REPO + "/";
   var FILES = ["app.html", "css/style.css", "js/main.js", "jsx/host.jsx"];
   var cep = window.__adobe_cep__, fs = window.cep && window.cep.fs;
+  /* the CEP bridge can be late right after Premiere starts → try again shortly instead of showing an empty panel */
+  var tries = +(sessionStorage.getItem("lc_try") || 0);
+  if ((!cep || !fs) && tries < 5) { sessionStorage.setItem("lc_try", tries + 1); setTimeout(function () { location.reload(); }, 400); return; }
 
   function p(x) { return decodeURIComponent(String(x).replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1"); }
   function rd(path) { try { var r = fs.readFile(path); return r && r.err === 0 ? String(r.data) : null; } catch (e) { return null; } }
@@ -84,6 +87,14 @@
     document.getElementById("boot").textContent = "Couldn't start: " + e;
   }
   if (DIR !== EXT) setTimeout(function () { st.booting = null; st.ok = VER; save(); }, 4000);
+  /* blank-panel guard: nudge a repaint, and if nothing is on screen after 3s, reload once */
+  function nudge() { var b = document.body; b.style.opacity = "0.999"; void b.offsetHeight; requestAnimationFrame(function () { b.style.opacity = ""; }); }
+  [300, 1500].forEach(function (t) { setTimeout(nudge, t); });
+  setTimeout(function () {
+    var a = document.getElementById("app");
+    if (a && a.offsetHeight > 40) { sessionStorage.removeItem("lc_try"); sessionStorage.removeItem("lc_blank"); return; }
+    if (!sessionStorage.getItem("lc_blank")) { sessionStorage.setItem("lc_blank", "1"); location.reload(); }
+  }, 3000);
 
   /* ---------- updates ---------- */
   function get(url, cb, hdr) {
