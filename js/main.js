@@ -1096,23 +1096,39 @@
     function drawBar(k) {
       var B = bars[k], cv = B.cv;
       if (cv.offsetParent === null) return;
-      var W = Math.max(120, (box.clientWidth || 260) - 54), H = 34;
+      var W = Math.max(120, (box.clientWidth || 260) - 54), H = 40;
       if (cv._w !== W) { cv._ctx = hidpi(cv, W, H); cv._w = W; }
       var c = cv._ctx, g = geo(cv), L = g.x1 - g.x0, v = S.hk[k];
+      var YT = 9, YB = 26, YG = 27;   /* range shape top / bottom, gradient line */
       c.clearRect(0, 0, W, H);
-      for (var x = 0; x <= L; x++) { var col = grad(B.kind, x / L); c.fillStyle = "rgb(" + col + ")"; c.fillRect(g.x0 + x, 25, 1, 3); }
-      function X(t) { return g.x0 + (((t % 1) + 1) % 1) * L; }
-      /* Lumetri: [centre, inner half-width (top ▼), outer half-width (bottom ▲)] */
-      var cen = v[0], half = v[1], outer = Math.max(v[1], v[2]);
-      if (B.kind !== "hue") { cen = clamp(cen, 0, 1); }
+      for (var x = 0; x <= L; x++) { var col = grad(B.kind, x / L); c.fillStyle = "rgb(" + col + ")"; c.fillRect(g.x0 + x, YG, 1, 3); }
+      /* Lumetri: [centre, inner half-width (top ▼), outer half-width (bottom ▲)] — drawn like Premiere 26:
+         a gray trapezoid (flat top = full selection, slanted sides = softness) sitting on the gradient */
+      var cen = v[0], half = v[1], outer = Math.max(v[1], v[2]), hue = B.kind === "hue";
+      if (!hue) cen = clamp(cen, 0, 1);
       var tl = cen - half, tr = cen + half, bl = cen - outer, br = cen + outer;
-      if (B.kind !== "hue") { tl = clamp(tl, 0, 1); tr = clamp(tr, 0, 1); bl = clamp(bl, 0, 1); br = clamp(br, 0, 1); }
+      if (!hue) { tl = clamp(tl, 0, 1); tr = clamp(tr, 0, 1); bl = clamp(bl, 0, 1); br = clamp(br, 0, 1); }
+      function P(t) { return g.x0 + t * L; }
+      var shifts = hue ? [-1, 0, 1] : [0];
+      c.save(); c.beginPath(); c.rect(g.x0, 0, L, H); c.clip();
+      if (br - bl > 1e-4) {
+        c.fillStyle = "rgba(150,150,150,0.85)";
+        shifts.forEach(function (s) {
+          c.beginPath();
+          c.moveTo(P(bl + s), YB); c.lineTo(P(tl + s), YT); c.lineTo(P(tr + s), YT); c.lineTo(P(br + s), YB);
+          c.closePath(); c.fill();
+        });
+      }
+      c.restore();
       c.fillStyle = "#6c6c6c";
-      function triDown(x) { c.beginPath(); c.moveTo(x - 6, 2); c.lineTo(x + 6, 2); c.lineTo(x, 10); c.closePath(); c.fill(); }
-      function triUp(x) { c.beginPath(); c.moveTo(x - 6, 30); c.lineTo(x + 6, 30); c.lineTo(x, 22); c.closePath(); c.fill(); }
-      triDown(X(tl)); if (Math.abs(tr - tl) > 1e-4) triDown(X(tr));
-      triUp(X(bl)); if (Math.abs(br - bl) > 1e-4) triUp(X(br));
-      c.strokeStyle = "#e6e6e6"; c.lineWidth = 1; c.beginPath(); c.moveTo(Math.round(X(cen)) + .5, 10); c.lineTo(Math.round(X(cen)) + .5, 23); c.stroke();
+      function triDown(x) { c.beginPath(); c.moveTo(x - 6, 0); c.lineTo(x + 6, 0); c.lineTo(x, YT); c.closePath(); c.fill(); }
+      function triUp(x) { c.beginPath(); c.moveTo(x - 6, H - 1); c.lineTo(x + 6, H - 1); c.lineTo(x, YG + 1); c.closePath(); c.fill(); }
+      shifts.forEach(function (s) {
+        triDown(P(tl + s)); if (Math.abs(tr - tl) > 1e-4) triDown(P(tr + s));
+        triUp(P(bl + s)); if (Math.abs(br - bl) > 1e-4) triUp(P(br + s));
+        c.strokeStyle = "#f2f2f2"; c.lineWidth = 1.5; c.beginPath();
+        var xc = Math.round(P(cen + s)) + .5; if (xc >= g.x0 && xc <= g.x1) { c.moveTo(xc, YT + 1); c.lineTo(xc, YB - 1); c.stroke(); }
+      });
     }
     function drawBars() { ["H", "S", "L"].forEach(drawBar); }
     function barEvents(k, cv) {
@@ -1123,8 +1139,8 @@
         var half = v[1], soft = Math.max(v[1], v[2]);
         function dist(a, b2) { var d = Math.abs(a - b2); return k === "H" ? Math.min(d, 1 - d) : d; }
         var mode = "c";
-        if (y < 12) mode = dist(t, v[0] - half) < 0.03 ? "tl" : dist(t, v[0] + half) < 0.03 ? "tr" : "c";
-        else if (y > 20) mode = dist(t, v[0] - soft) < 0.03 ? "bl" : dist(t, v[0] + soft) < 0.03 ? "br" : "c";
+        if (y < 10) mode = dist(t, v[0] - half) < 0.03 ? "tl" : dist(t, v[0] + half) < 0.03 ? "tr" : "c";
+        else if (y > 29) mode = dist(t, v[0] - soft) < 0.03 ? "bl" : dist(t, v[0] + soft) < 0.03 ? "br" : "c";
         var t0 = t, c0 = v[0];
         drag(function (ev) {
           var tt = (ev.clientX - r.left - g.x0) / L;
@@ -1152,19 +1168,45 @@
     }
     redrawers.push(function () { if (!S._hkDrag) S.hk = strToHsl(S.hsl); drawBars(); });
 
-    check(keyB, "Show Mask", "showMask");
-    var mr = h("div", "selrow"); mr.appendChild(h("div", "lab", ""));
-    var ms = h("select"); [["Color/Gray", 0], ["Color/Black", 1], ["White/Black", 2]].forEach(function (o) { ms.appendChild(new Option(o[0], String(o[1]))); });
-    mr.appendChild(ms); keyB.appendChild(mr);
-    ms.addEventListener("change", function () { S.v.maskMode = +ms.value; queueNum("maskMode", +ms.value); });
-    redrawers.push(function () { ms.value = String(S.v.maskMode || 0); });
-    check(keyB, "Invert Mask", "invMask");
-    var kr = h("div", "btnrow"); var kreset = h("button", "btn", "Reset"); kr.appendChild(kreset); keyB.appendChild(kr);
+    /* Premiere 26 layout: [✓ show mask] [Color/Gray ▾] [invert] [Reset] on one row */
+    var mrow = h("div", "maskrow");
+    var smL = h("label", "mchk"), smCb = h("input"); smCb.type = "checkbox"; smL.title = "Show Mask"; smL.appendChild(smCb);
+    smCb.addEventListener("change", function () { S.v.showMask = smCb.checked; queueNum("showMask", smCb.checked); });
+    redrawers.push(function () { smCb.checked = !!S.v.showMask; });
+    var MODES = ["Color/Gray", "Color/Black", "White/Black"];
+    var mdd = h("div", "dd mdd"), mtxt = h("span", "", MODES[0]);
+    mdd.appendChild(mtxt);
+    mdd.insertAdjacentHTML("beforeend", '<svg width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="#cfcfcf" stroke-width="1.5"/></svg>');
+    redrawers.push(function () { mtxt.textContent = MODES[S.v.maskMode || 0] || MODES[0]; });
+    mdd.addEventListener("mousedown", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (openMenu) { closeMenu(); return; }
+      var cur = S.v.maskMode || 0, m = h("div", "menu"), openedAt = Date.now(), moved = false, sx = e.clientX, sy = e.clientY, curEl = null;
+      m.addEventListener("mousemove", function (ev) { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; });
+      MODES.forEach(function (t, i) {
+        var it = h("div", "mi" + (cur === i ? " cur" : ""), t);
+        it.addEventListener("mouseup", function () { if (!moved && Date.now() - openedAt < 600) return; closeMenu(); S.v.maskMode = i; queueNum("maskMode", i); redrawAll(); });
+        m.appendChild(it); if (cur === i) curEl = it;
+      });
+      document.body.appendChild(m);
+      var r = mdd.getBoundingClientRect(), vh = window.innerHeight;
+      m.style.left = Math.max(4, r.left - 26) + "px"; m.style.minWidth = (r.width + 26) + "px";
+      var top = r.top - 5 - (curEl ? curEl.offsetTop : 0);
+      m.style.top = clamp(top, 6, vh - m.scrollHeight - 6) + "px";
+      openMenu = m;
+    });
+    var inv = h("span", "minv"); inv.title = "Invert Mask";
+    inv.innerHTML = '<svg width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="1" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1 15L17 1V13a2 2 0 01-2 2z" fill="currentColor"/></svg>';
+    inv.addEventListener("click", function () { S.v.invMask = !S.v.invMask; queueNum("invMask", S.v.invMask); redrawAll(); });
+    redrawers.push(function () { inv.classList.toggle("on", !!S.v.invMask); });
+    var kreset = h("button", "btn mreset", "Reset");
     kreset.addEventListener("click", function () {
       S.hk = clone(HSL_DEF); sendKey();
       ["showMask", "invMask", "maskMode", "hslUseH", "hslUseS", "hslUseL"].forEach(function (k) { S.v[k] = DEF[k]; queueNum(k, DEF[k]); });
       redrawAll();
     });
+    mrow.appendChild(smL); mrow.appendChild(mdd); mrow.appendChild(inv); mrow.appendChild(kreset);
+    keyB.appendChild(mrow);
 
     var rf = sub(b, "Refine");
     slider(rf, "Denoise", "denoise", 0, 100);
