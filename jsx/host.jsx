@@ -405,6 +405,15 @@ var LC0202 = (function () {
                 h = (h * 31 + x) | 0;
             }
         }
+        /* curves / wheels / HSL live only in QE text params → include them, so ⌘Z on those shows up right away too */
+        if (L.length) try {
+            var it = qeItem(tg), ql = it ? qeLumis(it) : [];
+            for (var qi = 0; qi < ql.length; qi++) for (var qj = 0; qj < QSTR.length; qj++) {
+                var qt; try { qt = String(ql[qi].getParamValue(qstr(L[Math.min(qi, L.length - 1)], QSTR[qj]))); } catch (eq) { continue; }
+                var y = qt.length; for (var qc = 0; qc < qt.length; qc++) y = (y * 31 + qt.charCodeAt(qc)) | 0;
+                h = (h * 31 + y) | 0;
+            }
+        } catch (eQ) {}
         return tg.clip.nodeId + "|" + L.length + "|" + h;
     }
 
