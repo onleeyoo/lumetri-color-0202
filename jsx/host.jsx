@@ -173,12 +173,40 @@ var LC0202 = (function () {
         return out;
     }
 
+    /* effect names are localized (e.g. Korean Premiere) → find Lumetri in the effect list if the English name fails */
+    var lumiName = null;
+    function lumiFx() {
+        app.enableQE();
+        /* real names from Premiere's own effect list first, then known names */
+        var names = lumiName ? [lumiName] : [];
+        try {
+            var l = qe.project.getVideoEffectList();
+            for (var i = 0; l && i < l.length; i++) if (/lumetri/i.test(String(l[i]))) names.push(String(l[i]));
+        } catch (e) {}
+        names = names.concat([LUMI, "Lumetri \uC0C9\uC0C1", "Lumetri-Farbe", "Couleur Lumetri", "Color Lumetri", "Lumetri \u30AB\u30E9\u30FC"]);
+        for (var j = 0; j < names.length; j++) {
+            var fx = null;
+            try { fx = qe.project.getVideoEffectByName(names[j]); } catch (e2) {}
+            if (fx && (fx.name === undefined || /lumetri/i.test(String(fx.name)))) { lumiName = names[j]; return fx; }
+        }
+        return null;
+    }
     function addLumetri(tg) {
         var it = qeItem(tg);
         if (!it) throw new Error("QE clip not found");
-        var fx = qe.project.getVideoEffectByName(LUMI);
+        var fx = lumiFx();
         if (!fx) throw new Error("Lumetri Color effect not found");
         it.addVideoEffect(fx);
+    }
+    /* after adding, the DOM can lag a moment (and the clip object can be stale) → look again */
+    function lumisAfterAdd(tg) {
+        for (var r = 0; r < 6; r++) {
+            var ls = lumis(tg.clip);
+            if (ls.length) return ls;
+            try { var t2 = target(); if (t2) { tg.clip = t2.clip; ls = lumis(tg.clip); if (ls.length) return ls; } } catch (e) {}
+            $.sleep(60);
+        }
+        return [];
     }
 
     /* ---------- props ---------- */
@@ -190,7 +218,17 @@ var LC0202 = (function () {
         for (var i = 0; i < ps.numItems; i++) {
             if (ps[i].displayName === m[1]) { if (n === m[2]) return ps[i]; n++; }
         }
+        /* localized Premiere: names differ but the layout is the same → trust the index */
+        if (localized(comp) && m[0] < ps.numItems) return ps[m[0]];
         return null;
+    }
+    function localized(comp) {
+        try { var ps = comp.properties; return ps.numItems > 113 && ps[8].displayName !== "HDR White"; } catch (e) { return false; }
+    }
+    /* QE param name for a key: English, or the localized DOM name at the same place */
+    function qname(comp, k) {
+        if (!localized(comp)) return QN[k];
+        try { return comp.properties[MAP[k][0]].displayName; } catch (e) { return QN[k]; }
     }
 
     function pick(list, inst) {
@@ -224,7 +262,7 @@ var LC0202 = (function () {
         }
         try {
             var aps = comp.properties;
-            for (var ai = aps.numItems - 1; ai >= 0; ai--) if (aps[ai].displayName === "Auto Tone Analytics Data") { r.v.autoPressed = /"mAutoTonePressed"\s*:\s*true/.test(String(aps[ai].getValue())); break; }
+            for (var ai = aps.numItems - 1; ai >= 0; ai--) if (aps[ai].displayName === "Auto Tone Analytics Data" || (ai === 126 && localized(comp))) { r.v.autoPressed = /"mAutoTonePressed"\s*:\s*true/.test(String(aps[ai].getValue())); break; }
         } catch (eA) {}
         try {
             var it = qeItem(tg), ql = it ? qeLumis(it) : [];
@@ -233,7 +271,7 @@ var LC0202 = (function () {
             /* numbers changed by ⌘Z in Premiere (undo of a QE commit) can still read old through the DOM → take the QE value */
             if (qc) for (var qk in QN) {
                 if (!QN.hasOwnProperty(qk)) continue;
-                try { var qv = parseFloat(String(qc.getParamValue(QN[qk]))); if (!isNaN(qv) && isFinite(qv)) r.v[qk] = qv; } catch (e6) {}
+                try { var qv = parseFloat(String(qc.getParamValue(qname(comp, qk)))); if (!isNaN(qv) && isFinite(qv)) r.v[qk] = qv; } catch (e6) {}
             }
         } catch (e3) { r.qeErr = String(e3); }
         return JSON.stringify(r);
@@ -247,8 +285,8 @@ var LC0202 = (function () {
         var ls = lumis(tg.clip), added = false;
         if (!ls.length || req.add) {
             addLumetri(tg);
-            ls = lumis(tg.clip);
-            if (!ls.length) return JSON.stringify({ ok: false, why: "addfail" });
+            ls = lumisAfterAdd(tg);
+            if (!ls.length) return JSON.stringify({ ok: false, why: "addfail", fx: lumiName, comps: (function () { var a = []; try { for (var i = 0; i < tg.clip.components.numItems; i++) a.push(tg.clip.components[i].displayName + "/" + tg.clip.components[i].matchName); } catch (e) {} return a.join(","); })() });
             added = true;
             /* adding the effect is its own step (its own undo entry in Premiere); the panel sends the values in a second call */
             if (req.nums || req.strs || req.commit || req.scommit) return JSON.stringify({ ok: true, n: 0, added: true, resend: true, inst: ls.length - 1, count: ls.length });
@@ -277,7 +315,7 @@ var LC0202 = (function () {
             if (req.commit) for (k in req.commit) {
                 if (!req.commit.hasOwnProperty(k) || !QN[k] || !qc2) continue;
                 var c = req.commit[k], p2 = prop(comp, k);
-                try { if (p2) p2.setValue(c.from, true); qc2.setParamValue(QN[k], String(c.to)); n++; } catch (e3) { try { if (p2) p2.setValue(c.to, true); } catch (e4) {} }
+                try { if (p2) p2.setValue(c.from, true); qc2.setParamValue(qname(comp, k), String(c.to)); n++; } catch (e3) { try { if (p2) p2.setValue(c.to, true); } catch (e4) {} }
             }
             if (req.scommit && qc2) for (k in req.scommit) {
                 if (!req.scommit.hasOwnProperty(k)) continue;
@@ -295,7 +333,7 @@ var LC0202 = (function () {
         var tg = target();
         if (!tg) return "noclip";
         var ls = lumis(tg.clip);
-        if (!ls.length) { addLumetri(tg); ls = lumis(tg.clip); if (!ls.length) return "addfail"; }
+        if (!ls.length) { addLumetri(tg); ls = lumisAfterAdd(tg); if (!ls.length) return "addfail"; }
         var comp = pick(ls, inst), ps = comp.properties, bi = -1;
         for (var i = 0; i < ps.numItems; i++) { if (ps[i].displayName === "HDR White") { bi = i + 1; break; } }
         if (bi < 0 || bi >= ps.numItems) bi = 9;
@@ -307,7 +345,7 @@ var LC0202 = (function () {
         var tg = target();
         if (!tg) return "noclip";
         var ls = lumis(tg.clip);
-        if (!ls.length) { addLumetri(tg); ls = lumis(tg.clip); }
+        if (!ls.length) { addLumetri(tg); ls = lumisAfterAdd(tg); }
         var comp = pick(ls, inst);
         var ps = comp.properties, idx = { setColor: 84, addColor: 85, remColor: 86, wb: 13 }[key];
         try { ps[idx].setColorValue(255, r, g, b, true); } catch (e) { return "err " + e; }
