@@ -1,10 +1,10 @@
 {
- "v": "1.2.15",
+ "v": "1.2.16",
  "files": {
   "app.html": 3630,
   "css/style.css": 12019,
   "js/main.js": 73075,
-  "jsx/host.jsx": 18819
+  "jsx/host.jsx": 20315
  },
  "minInstalled": "1.2.0"
 }

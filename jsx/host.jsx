@@ -225,6 +225,24 @@ var LC0202 = (function () {
     function localized(comp) {
         try { var ps = comp.properties; return ps.numItems > 113 && ps[8].displayName !== "HDR White"; } catch (e) { return false; }
     }
+    /* QE name of a text param (curves, wheels, HSL) on localized Premiere:
+       bilingual UI shows "RGB 곡선 (RGB Curves)", Korean-only shows "RGB 곡선" */
+    var KO = { "RGB Curves": ["RGB \uACE1\uC120"],
+        "Hue vs Sat": ["\uC0C9\uC870 \uBC0F \uCC44\uB3C4", "\uC0C9\uC870 \uB300 \uCC44\uB3C4"],
+        "Hue vs Hue": ["\uC0C9\uC870 \uBC0F \uC0C9\uC870", "\uC0C9\uC870 \uB300 \uC0C9\uC870"],
+        "Hue vs Luma": ["\uC0C9\uC870 \uBC0F \uB8E8\uB9C8", "\uC0C9\uC870 \uB300 \uB8E8\uB9C8"],
+        "Luma vs Sat": ["\uB8E8\uB9C8 \uBC0F \uCC44\uB3C4", "\uB8E8\uB9C8 \uB300 \uCC44\uB3C4"],
+        "Sat vs Sat": ["\uCC44\uB3C4 \uBC0F \uCC44\uB3C4", "\uCC44\uB3C4 \uB300 \uCC44\uB3C4"],
+        "Color Wheels": ["\uC0C9\uC0C1 \uD720"], "HSL Secondary": ["HSL \uBCF4\uC870"], "Correction": ["\uAD50\uC815", "\uBCF4\uC815"] };
+    var qsCache = {};
+    function qstr(comp, eng) {
+        if (!localized(comp)) return eng;
+        if (qsCache[eng]) return qsCache[eng];
+        var ps = comp.properties, cands = KO[eng] || [], i, dn;
+        for (i = 0; i < ps.numItems; i++) { try { dn = ps[i].displayName; } catch (e) { continue; } if (dn === eng || dn.indexOf("(" + eng + ")") >= 0) return (qsCache[eng] = dn); }
+        for (var c = 0; c < cands.length; c++) for (i = 0; i < ps.numItems; i++) { try { dn = ps[i].displayName; } catch (e2) { continue; } if (dn === cands[c]) return (qsCache[eng] = dn); }
+        return eng;
+    }
     /* QE param name for a key: English, or the localized DOM name at the same place */
     function qname(comp, k) {
         if (!localized(comp)) return QN[k];
@@ -267,7 +285,7 @@ var LC0202 = (function () {
         try {
             var it = qeItem(tg), ql = it ? qeLumis(it) : [];
             var qc = ql[r.inst];
-            if (qc) for (var j = 0; j < QSTR.length; j++) { try { r.s[QSTR[j]] = String(qc.getParamValue(QSTR[j])); } catch (e2) {} }
+            if (qc) for (var j = 0; j < QSTR.length; j++) { try { r.s[QSTR[j]] = String(qc.getParamValue(qstr(comp, QSTR[j]))); } catch (e2) {} }
             /* numbers changed by ⌘Z in Premiere (undo of a QE commit) can still read old through the DOM → take the QE value */
             if (qc) for (var qk in QN) {
                 if (!QN.hasOwnProperty(qk)) continue;
@@ -305,7 +323,7 @@ var LC0202 = (function () {
             var it = qeItem(tg), qc = it ? qeLumis(it)[idx] : null;
             if (qc) for (k in req.strs) {
                 if (!req.strs.hasOwnProperty(k)) continue;
-                try { qc.setParamValue(k, req.strs[k]); touchedQE = true; n++; } catch (e2) {}
+                try { qc.setParamValue(qstr(comp, k), req.strs[k]); touchedQE = true; n++; } catch (e2) {}
             }
         }
         /* commit = end of a gesture: put back the value from before the gesture (not recorded), then write the final
@@ -319,7 +337,7 @@ var LC0202 = (function () {
             }
             if (req.scommit && qc2) for (k in req.scommit) {
                 if (!req.scommit.hasOwnProperty(k)) continue;
-                try { qc2.setParamValue(k, req.scommit[k].from); qc2.setParamValue(k, req.scommit[k].to); touchedQE = true; n++; } catch (e5) {}
+                try { var qk2 = qstr(comp, k); qc2.setParamValue(qk2, req.scommit[k].from); qc2.setParamValue(qk2, req.scommit[k].to); touchedQE = true; n++; } catch (e5) {}
             }
         }
         if (touchedQE && req.nudge !== false) refresh(comp);
@@ -350,7 +368,7 @@ var LC0202 = (function () {
         var ps = comp.properties, idx = { setColor: 84, addColor: 85, remColor: 86, wb: 13 }[key];
         try { ps[idx].setColorValue(255, r, g, b, true); } catch (e) { return "err " + e; }
         var out = "";
-        try { var it = qeItem(tg); var qc = qeLumis(it)[ls.length - 1]; out = String(qc.getParamValue("HSL Secondary")); } catch (e2) {}
+        try { var it = qeItem(tg); var qc = qeLumis(it)[ls.length - 1]; out = String(qc.getParamValue(qstr(comp, "HSL Secondary"))); } catch (e2) {}
         return out;
     }
 
