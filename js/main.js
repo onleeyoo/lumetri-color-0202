@@ -1317,7 +1317,11 @@
     if (sending || Date.now() - S.lastTouch < 700) return;
     ensureHost().then(function () { return host("LC0202.sig()"); }).then(function (sig) {
       if (bad(sig)) { hostOk = false; return; }
-      if (sig !== lastSig) { lastSig = sig; if (sig.split("|")[0] !== S.clipId) S.inst = -1; pull(true); }
+      if (sig !== lastSig) {
+        var sameClip = lastSig.split("|")[0] === sig.split("|")[0];
+        lastSig = sig; if (sig.split("|")[0] !== S.clipId) S.inst = -1;
+        pull(!sameClip);
+      }
     });
   }
   function slowTick() { if (!sending && Date.now() - S.lastTouch > 1500) pull(false); }

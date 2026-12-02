@@ -336,7 +336,18 @@ var LC0202 = (function () {
     function sig() {
         var tg = target();
         if (!tg) return seq() ? "noclip" : "noseq";
-        return tg.clip.nodeId + "|" + lumis(tg.clip).length;
+        var L = lumis(tg.clip), h = 0;
+        /* cheap fingerprint of every Lumetri value → the panel notices ⌘Z in Premiere right away */
+        for (var j = 0; j < L.length; j++) {
+            var p = L[j].properties;
+            for (var k = 0; k < p.numItems; k++) {
+                var v; try { v = p[k].getValue(); } catch (e) { continue; }
+                var t = String(v);
+                for (var c = 0; c < t.length; c++) h = (h * 31 + t.charCodeAt(c)) | 0;
+                h = (h * 31 + 7) | 0;
+            }
+        }
+        return tg.clip.nodeId + "|" + L.length + "|" + h;
     }
 
     return { state: state, set: set, sig: sig, frame: frame, setColor: setColor, autoTone: autoTone, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
