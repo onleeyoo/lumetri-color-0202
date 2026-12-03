@@ -89,6 +89,7 @@ var LC0202 = (function () {
         shadows: "Shadows", whites: "Whites", blacks: "Blacks", lutIntensity: "Intensity", faded: "Faded Film", cSharpen: "Sharpen",
         vibrance: "Vibrance", tintBal: "Tint Balance", denoise: "Denoise", blur: "Blur", vAmount: "Amount", vMid: "Midpoint",
         vRound: "Roundness", vFeather: "Feather" };
+    var QPOP = { look: "Look", inLut: "Input LUT" };
     var QSTR = ["RGB Curves", "Hue vs Sat", "Hue vs Hue", "Hue vs Luma", "Luma vs Sat", "Sat vs Sat", "Color Wheels", "HSL Secondary", "Correction"];
 
     function seq() { return app.project.activeSequence; }
@@ -311,14 +312,23 @@ var LC0202 = (function () {
         }
         var idx = added ? ls.length - 1 : (req.inst >= 0 && req.inst < ls.length ? req.inst : ls.length - 1);
         var comp = ls[idx];
-        var k, n = 0;
+        var k, n = 0, popQE = false;
         if (req.nums) for (k in req.nums) {
             if (!req.nums.hasOwnProperty(k)) continue;
+            /* Look / Input LUT: a DOM write only changes the visible popup; the next QE write (any slider commit)
+               puts it back to None. Through QE both copies are set, it sticks, and it is one undo step. */
+            if (QPOP[k]) {
+                try {
+                    var itp = qeItem(tg), qcp = itp ? qeLumis(itp)[idx] : null;
+                    var pn = localized(comp) ? comp.properties[MAP[k][0]].displayName : QPOP[k];
+                    if (qcp) { qcp.setParamValue(pn, String(req.nums[k])); n++; popQE = true; continue; }
+                } catch (eP) {}
+            }
             var p = prop(comp, k);
             if (!p) continue;
             try { p.setValue(req.nums[k], true); n++; } catch (e) {}
         }
-        var touchedQE = false;
+        var touchedQE = popQE;
         if (req.strs) {
             var it = qeItem(tg), qc = it ? qeLumis(it)[idx] : null;
             if (qc) for (k in req.strs) {
