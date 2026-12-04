@@ -399,6 +399,12 @@ var LC0202 = (function () {
         return "ok";
     }
 
+    /* one round trip per tick: the fingerprint, plus the full state only when it changed */
+    function poll(last, inst) {
+        var g = sig();
+        if (g === last) return "=";
+        return g + "\n" + state(inst);
+    }
     function sig() {
         var tg = target();
         if (!tg) return seq() ? "noclip" : "noseq";
@@ -427,5 +433,5 @@ var LC0202 = (function () {
         return tg.clip.nodeId + "|" + L.length + "|" + h;
     }
 
-    return { state: state, set: set, sig: sig, frame: frame, setColor: setColor, autoTone: autoTone, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
+    return { poll: poll, state: state, set: set, sig: sig, frame: frame, setColor: setColor, autoTone: autoTone, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
 })();

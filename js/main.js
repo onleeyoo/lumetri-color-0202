@@ -440,8 +440,9 @@
   }
 
   function drag(move, up) {
+    S.dragging = true;
     function mm(e) { move(e); }
-    function mu(e) { window.removeEventListener("mousemove", mm); window.removeEventListener("mouseup", mu); if (up) up(e); S.lastTouch = Date.now(); }
+    function mu(e) { window.removeEventListener("mousemove", mm); window.removeEventListener("mouseup", mu); S.dragging = false; if (up) up(e); S.lastTouch = Date.now(); }
     window.addEventListener("mousemove", mm);
     window.addEventListener("mouseup", mu);
   }
@@ -1313,19 +1314,29 @@
 
   /* ---------------- polling ---------------- */
   var lastSig = "";
+  var polling = false;
   function tick() {
-    if (sending || Date.now() - S.lastTouch < 700) return;
-    ensureHost().then(function () { return host("LC0202.sig()"); }).then(function (sig) {
-      if (bad(sig)) { hostOk = false; return; }
-      if (sig !== lastSig) {
-        var sameClip = lastSig.split("|")[0] === sig.split("|")[0];
-        lastSig = sig; if (sig.split("|")[0] !== S.clipId) S.inst = -1;
-        pull(!sameClip);
-      }
-    });
+    /* skip only while the user is actually working the panel (dragging / gesture not committed yet) */
+    if (polling || sending || S.dragging || Object.keys(gNum).length || Object.keys(gStr).length || Date.now() - S.lastTouch < 150) return;
+    polling = true;
+    ensureHost().then(function () { return host("LC0202.poll(" + q(lastSig) + "," + (S.inst >= 0 ? S.inst : -1) + ")"); }).then(function (r) {
+      polling = false;
+      if (bad(r)) { hostOk = false; return; }
+      if (r === "=") return;
+      var nl = r.indexOf("\n"), sig = nl < 0 ? r : r.slice(0, nl), js = nl < 0 ? "" : r.slice(nl + 1);
+      var sameClip = lastSig.split("|")[0] === sig.split("|")[0];
+      lastSig = sig;
+      if (sig.split("|")[0] !== S.clipId) S.inst = -1;
+      if (!sameClip || !js) { pull(true); return; }
+      if (sending || S.dragging || Object.keys(gNum).length || Object.keys(gStr).length) return;   /* user touched it meanwhile */
+      if (js === lastJson) return;
+      lastJson = js;
+      var o; try { o = JSON.parse(js); } catch (e) { return; }
+      applyState(o);
+    }, function () { polling = false; });
   }
   function slowTick() { if (!sending && Date.now() - S.lastTouch > 1500) pull(false); }
-  setInterval(tick, 350);
+  setInterval(tick, 200);
   setInterval(slowTick, 1500);
   window.addEventListener("resize", function () { redrawAll(); });
 
