@@ -14,6 +14,92 @@
     });
   }
   function q(s) { return JSON.stringify(s); }
+  var lastErr = "";
+  function infoNote(t) {
+    try { var e = $("#infonote"); if (!e) { e = document.createElement("p"); e.id = "infonote"; e.className = "dimtxt"; e.style.color = "#e8a33d"; $("#reload2").parentNode.parentNode.insertBefore(e, $("#reload2").parentNode.nextSibling); } e.textContent = t; } catch (x) {}
+  }
+  /* self-heal for installs whose loader marks a good version "bad" when the panel reloads within 4s of starting
+     (1.2.11–1.2.19 loaders: a panel docked behind another tab triggered that reload) → this keeps them updating */
+  (function selfHeal() {
+    try {
+      sessionStorage.setItem("lc_blank", "1");               /* old loaders: don't do the 3s "blank panel" reload */
+      var c = window.__adobe_cep__, f = window.cep && window.cep.fs, v = window.__APP_VER__;
+      if (!c || !f || !v) return;
+      var pp = function (x) { return decodeURIComponent(String(x).replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1"); };
+      var root = pp(c.getSystemPath("userData")) + "/Adobe/CEP/LumetriColor0202" + (window.__LC_LANG__ === "ko" ? "ko" : "");
+      var r = f.readFile(root + "/state.json"); if (!r || r.err !== 0) return;
+      var st = JSON.parse(r.data), ch = false;
+      if (String(window.__APP_DIR__ || "").indexOf(root) === 0 && st.booting === v) { st.booting = null; st.ok = v; ch = true; }
+      if (st.bad && st.bad.length) { st.bad = []; ch = true; }   /* earlier "bad" marks were almost all this false alarm */
+      if (ch) f.writeFile(root + "/state.json", JSON.stringify(st));
+    } catch (e) {}
+  })();
+  /* plain-language reason when Lumetri can't be added to the clip */
+  function addFailText(o) {
+    var ko = window.__LC_LANG__ === "ko", r = o.reason || "", k = o.kind || "";
+    if (r === "locked") return ko ? "트랙이 잠겨 있어서 Lumetri를 넣을 수 없어요. 트랙 잠금(자물쇠)을 풀어주세요." : "The track is locked, so Lumetri can't be added. Unlock the track.";
+    if (r === "nofx") return ko ? "프리미어에서 Lumetri 효과를 찾지 못했어요. 정보 탭의 [진단 정보 복사]를 눌러 보내주세요." : "Couldn't find the Lumetri Color effect in Premiere. Use Info → Copy diagnostics and send it to us.";
+    if (k === "nested" || k === "multicam" || k === "adjustment") return ko ? "이 클립(중첩·멀티캠·조정 레이어)에는 패널이 Lumetri를 넣지 못했어요. 효과 패널에서 Lumetri 색상을 한 번 직접 넣으면 그다음부터 패널로 조절할 수 있어요." : "The panel couldn't add Lumetri to this clip (nested / multicam / adjustment layer). Drag Lumetri Color onto it once from the Effects panel, then the panel can adjust it.";
+    return ko ? "이 클립에 Lumetri를 넣지 못했어요. 효과 패널에서 Lumetri 색상을 한 번 직접 넣으면 그다음부터 패널로 조절할 수 있어요. 계속 그러면 정보 탭의 [진단 정보 복사]를 보내주세요." : "Couldn't add Lumetri to this clip. Drag Lumetri Color onto it once from the Effects panel, then the panel can adjust it. If it keeps happening, use Info → Copy diagnostics and send it to us.";
+  }
+
+  /* ---------------- language (Korean edition: the loader sets window.__LC_LANG__ = "ko") ----------------
+     Only what is shown on screen changes. Text nodes are swapped by exact match (and a few prefixes for messages),
+     so the logic keeps using the English keys. */
+  var LANG = window.__LC_LANG__ === "ko" ? "ko" : "en";
+  var KO = {
+    "Edit": "편집", "Info": "정보", "Source": "소스", "Sequence": "시퀀스", "No clip selected": "선택된 클립 없음", "No sequence": "시퀀스 없음",
+    "Lumetri Color": "Lumetri 색상", "Lumetri Color (added on first change)": "Lumetri 색상 (처음 조정할 때 추가)",
+    "Basic Correction": "기본 교정", "Input LUT": "LUT 입력", "Auto": "자동", "Reset": "재설정", "Intensity": "강도",
+    "Color": "색상", "White Balance": "흰색 균형", "Temperature": "온도", "Tint": "색조", "Saturation": "채도",
+    "Light": "조명", "Exposure": "노출", "Contrast": "대비", "Highlights": "밝은 영역", "Shadows": "어두운 영역", "Whites": "흰색", "Blacks": "검정",
+    "Creative": "크리에이티브", "Look": "룩", "Adjustments": "조정", "Faded Film": "바랜 필름", "Sharpen": "선명", "Vibrance": "활기", "Tint Balance": "색조 균형",
+    "Curves": "곡선", "RGB Curves": "RGB 곡선", "Hue Saturation Curves": "색조 채도 곡선",
+    "Hue vs Saturation": "색조 및 채도", "Hue vs Hue": "색조 및 색조", "Hue vs Luma": "색조 및 루마", "Luma vs Saturation": "루마 및 채도", "Saturation vs Saturation": "채도 및 채도",
+    "Hue vs Sat": "색조 및 채도", "Luma vs Sat": "루마 및 채도", "Sat vs Sat": "채도 및 채도", "Selector": "선택기",
+    "Master": "마스터", "Red": "빨강", "Green": "녹색", "Blue": "파랑",
+    "Color Wheels & Match": "색상 휠 및 일치", "Color Wheels": "색상 휠", "Midtones": "미드톤",
+    "HSL Secondary": "HSL 보조", "Key": "키", "Set color": "색상 설정", "Add color": "색상 추가", "Remove color": "색상 제거",
+    "Show Mask": "마스크 표시", "Invert Mask": "마스크 반전", "Color/Gray": "색상/회색", "Color/Black": "색상/검정", "White/Black": "흰색/검정",
+    "Refine": "다듬기", "Denoise": "노이즈 제거", "Blur": "흐림", "Correction": "교정",
+    "Vignette": "비네팅", "Amount": "양", "Midpoint": "중간점", "Roundness": "원형률", "Feather": "페더",
+    "None": "없음", "Browse…": "찾아보기…", "[Custom]": "[사용자 정의]", "Undo": "실행 취소", "Redo": "다시 실행", "Bypass": "무시",
+    "Select a clip in the timeline.": "타임라인에서 클립을 선택하세요.",
+    "Pick a color anywhere on screen (Esc to cancel)": "화면에서 색을 찍으세요 (Esc로 취소)",
+    "Click a color anywhere on screen (Esc to cancel)": "화면에서 색을 찍으세요 (Esc로 취소)",
+    "White balance picker isn't available from a panel": "흰색 균형 스포이드는 이 패널에서 쓸 수 없어요",
+    "Auto: no change": "자동: 바뀐 값 없음",
+    "Click to add · drag · ⌘/Ctrl-click deletes · double-click resets": "클릭해서 점 추가 · 드래그 · ⌘/Ctrl-클릭으로 삭제 · 더블클릭으로 초기화"
+  };
+  var KO_PRE = [["Could not apply (", "적용하지 못했어요 ("], ["Couldn't read the clip (", "클립을 읽지 못했어요 ("], ["Auto failed (", "자동 실패 ("],
+    ["Couldn't add LUT: ", "LUT를 추가하지 못했어요: "], ["Color picker failed: ", "스포이드 실패: "], ["Panel error: ", "패널 오류: "],
+    ["Host script failed to load: ", "스크립트를 불러오지 못했어요: "], ["Updating to v", "업데이트 중 v"]];
+  function T(s) {
+    if (LANG !== "ko" || typeof s !== "string") return s;
+    var t = s.trim(); if (!t) return s;
+    if (KO.hasOwnProperty(t)) return s.replace(t, KO[t]);
+    for (var i = 0; i < KO_PRE.length; i++) { var k0 = KO_PRE[i][0].trim(); if (t.indexOf(k0) === 0) return s.replace(k0, KO_PRE[i][1].trim()); }
+    return s;
+  }
+  function trNode(n) {
+    if (n.nodeType === 3) { var v = n.nodeValue, w = T(v); if (w !== v) n.nodeValue = w; return; }
+    if (n.nodeType !== 1 || n.tagName === "SCRIPT" || n.tagName === "STYLE") return;
+    if (n.title) { var tt = T(n.title); if (tt !== n.title) n.title = tt; }
+    for (var c = n.firstChild; c; c = c.nextSibling) trNode(c);
+  }
+  function startI18n() {
+    if (LANG !== "ko") return;
+    document.documentElement.lang = "ko";
+    trNode(document.body);
+    try {
+      new MutationObserver(function (ms) {
+        ms.forEach(function (m) {
+          if (m.type === "characterData") trNode(m.target);
+          else for (var i = 0; i < m.addedNodes.length; i++) trNode(m.addedNodes[i]);
+        });
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    } catch (e) {}
+  }
 
   /* make sure our host script is loaded in Premiere's (shared) ExtendScript engine */
   var hostOk = false, hostFresh = false;
@@ -204,7 +290,7 @@
     S.lastTouch = Date.now();
     flush(); redrawAll();
     setTimeout(function () { restoring = false; }, 50);
-    if (why) { msg(why); setTimeout(function () { if ($("#msg").textContent === why) msg(""); }, 2200); }
+    if (why) { msg(why); setTimeout(function () { if ($("#msg").textContent === T(why)) msg(""); }, 2200); }
   }
   function panelUndo(dir) {
     var hh = hist(); if (!hh) return;
@@ -235,7 +321,8 @@
       sending = false;
       var o = null; try { o = JSON.parse(r); } catch (e) {}
       if (!o || !o.ok) {
-        msg(o && o.why === "noclip" ? "Select a clip in the timeline." : "Could not apply (" + (r || "no response") + ")");
+        lastErr = r || "no response";
+        msg(o && o.why === "noclip" ? "Select a clip in the timeline." : (o && o.why === "addfail") ? addFailText(o) : "Could not apply (" + (r || "no response") + ")");
       } else {
         msg("");
         if (o.added || !S.has) { S.has = true; S.inst = o.inst; S.count = o.count; needState = true; renderInst(); }
@@ -675,7 +762,7 @@
       if (!S.clipId) { msg("Select a clip in the timeline."); return; }
       autoBusy = true; auto.disabled = true;
       var before = JSON.stringify(KEYS.map(function (k) { return S.v[k]; }));
-      function done(t) { autoBusy = false; auto.disabled = false; msg(t || ""); if (t) setTimeout(function () { if ($("#msg").textContent === t) msg(""); }, 2600); }
+      function done(t) { autoBusy = false; auto.disabled = false; msg(t || ""); if (t) setTimeout(function () { if ($("#msg").textContent === T(t)) msg(""); }, 2600); }
       msg("Auto\u2026");
       ensureHost().then(function () { return host("LC0202.autoTone(" + S.inst + ")"); }).then(function (r) {
         if (r !== "ok") { done("Auto failed (" + (r || "no response") + ")"); return; }
@@ -1298,6 +1385,24 @@
     S.lastTouch = Date.now(); flush(); redrawAll();
   });
   try { $("#reload2").addEventListener("click", function () { $("#reload2").classList.add("spin"); $("#reload").click(); }); } catch (e) {}
+  /* Info → copy diagnostics (panel / Premiere version, language, the effect name found, last error) */
+  try {
+    var dg = document.createElement("button"); dg.className = "btn"; dg.id = "diag";
+    dg.textContent = window.__LC_LANG__ === "ko" ? "진단 정보 복사" : "진단 정보 복사 (Copy diagnostics)";
+    $("#reload2").parentNode.appendChild(dg);
+    dg.addEventListener("click", function () {
+      ensureHost().then(function () { return host("LC0202.diag()"); }).then(function (d) {
+        var L = window.__LOADER__ || {};
+        var txt = "Lumetri Color(2027) " + (L.version || "?") + " / installed " + (L.installed || "?") + " / lang " + (window.__LC_LANG__ || "en") +
+          " / " + navigator.platform + "\nPremiere: " + d + "\nLast error: " + (lastErr || "-");
+        var ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select();
+        var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+        dg.textContent = ok ? (window.__LC_LANG__ === "ko" ? "복사했어요 ✓" : "복사했어요 ✓ (Copied)") : txt;
+        setTimeout(function () { dg.textContent = window.__LC_LANG__ === "ko" ? "진단 정보 복사" : "진단 정보 복사 (Copy diagnostics)"; }, 2500);
+      });
+    });
+  } catch (e) {}
   /* refresh: reload the host script (jsx) and the panel itself */
   $("#reload").addEventListener("click", function () {
     var done = function () { location.reload(); };
@@ -1306,7 +1411,14 @@
     $("#reload").classList.add("spin");
     msg("Checking for updates\u2026");
     L.check(function (st, v) {
-      if (st === "reinstall") { msg("A new version needs a fresh install \u2014 download the latest installer."); return; }
+      if (st === "reinstall") { infoNote("새 버전은 설치파일로 다시 설치해야 해요. 최신 설치파일을 받아 주세요."); $("#reload").classList.remove("spin"); $("#reload2").classList.remove("spin"); return; }
+      if (st === "fail") {   /* stay on screen and say why instead of silently reloading */
+        var why = (L.lastFail && L.lastFail()) || "인터넷 연결 또는 GitHub 접속을 확인해 주세요";
+        lastErr = "update: " + why;
+        infoNote("업데이트를 받지 못했어요 — " + why);
+        $("#reload").classList.remove("spin"); $("#reload2").classList.remove("spin");
+        ensureHost(true); return;
+      }
       if (st === "ready") msg("Updating to v" + v + "\u2026");
       ensureHost(true).then(done, done);
     });
@@ -1314,15 +1426,27 @@
 
   /* ---------------- polling ---------------- */
   var lastSig = "";
-  var polling = false;
+  var polling = false, nPoll = 0, idle = 0;
+  /* "hot" = the panel was used in the last 8s (that's when ⌘Z usually follows) → poll fast.
+     Otherwise back off while nothing changes: 0.2s → 0.4 → 0.8 → 1.5s. Hidden panel → no polling. */
+  function hot() { return Date.now() - S.lastTouch < 8000 || Date.now() - S.lastHover < 8000; }
+  function nextDelay() {
+    if (document.hidden) return 1500;
+    if (hot()) return 200;
+    return Math.min(1500, 200 * Math.pow(2, Math.min(idle, 3)));
+  }
+  function loop() { if (!document.hidden) tick(); setTimeout(loop, nextDelay()); }
   function tick() {
     /* skip only while the user is actually working the panel (dragging / gesture not committed yet) */
     if (polling || sending || S.dragging || Object.keys(gNum).length || Object.keys(gStr).length || Date.now() - S.lastTouch < 150) return;
-    polling = true;
-    ensureHost().then(function () { return host("LC0202.poll(" + q(lastSig) + "," + (S.inst >= 0 ? S.inst : -1) + ")"); }).then(function (r) {
+    polling = true; nPoll++;
+    /* curves / wheels / HSL are read every time only while the panel is in use; otherwise every 3rd poll */
+    var deep = hot() || nPoll % 3 === 0;
+    ensureHost().then(function () { return host("LC0202.poll(" + q(lastSig) + "," + (S.inst >= 0 ? S.inst : -1) + "," + deep + ")"); }).then(function (r) {
       polling = false;
       if (bad(r)) { hostOk = false; return; }
-      if (r === "=") return;
+      if (r === "=") { idle++; return; }
+      idle = 0;
       var nl = r.indexOf("\n"), sig = nl < 0 ? r : r.slice(0, nl), js = nl < 0 ? "" : r.slice(nl + 1);
       var sameClip = lastSig.split("|")[0] === sig.split("|")[0];
       lastSig = sig;
@@ -1335,9 +1459,12 @@
       applyState(o);
     }, function () { polling = false; });
   }
-  function slowTick() { if (!sending && Date.now() - S.lastTouch > 1500) pull(false); }
-  setInterval(tick, 200);
-  setInterval(slowTick, 1500);
+  /* safety net only: the poll above already catches every change */
+  function slowTick() { if (!document.hidden && !sending && Date.now() - S.lastTouch > 1500) pull(false); }
+  S.lastHover = 0;
+  document.addEventListener("mousemove", function () { S.lastHover = Date.now(); if (idle) { idle = 0; } }, true);
+  setTimeout(loop, 200);
+  setInterval(slowTick, 15000);
   window.addEventListener("resize", function () { redrawAll(); });
 
   /* CEP sometimes opens the panel without painting it (blank panel until resized) → nudge a repaint a few times */
@@ -1351,6 +1478,14 @@
   window.addEventListener("focus", repaint);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) repaint(); });
 
+  if (LANG === "ko") {   /* Korean edition: Korean-only Info text and its own name */
+    try {
+      Array.prototype.forEach.call(document.querySelectorAll("#tab-info .en, .en"), function (e) { e.style.display = "none"; });
+      Array.prototype.forEach.call(document.querySelectorAll(".sth"), function (e) { if (/Lumetri Color\(2027\)/.test(e.textContent)) e.textContent = "Lumetri 색상(2027)"; });
+      var rb = document.querySelector("#reload2 span"); if (rb) rb.textContent = "새로고침 · 업데이트 확인";
+    } catch (e) {}
+  }
+  startI18n();
   redrawAll();
   pull(true);
 })();

@@ -86,13 +86,17 @@
     }
     document.getElementById("boot").textContent = "Couldn't start: " + e;
   }
-  if (DIR !== EXT) setTimeout(function () { st.booting = null; st.ok = VER; save(); }, 4000);
+  /* main.js ran without throwing → this version starts fine. Mark it right away: a reload or a closed panel within
+     a few seconds must never make a good version look "crashed" (that is what left people stuck on 1.2.11). */
+  if (DIR !== EXT) { st.booting = null; st.ok = VER; save(); }
   /* blank-panel guard: nudge a repaint, and if nothing is on screen after 3s, reload once */
   function nudge() { var b = document.body; b.style.opacity = "0.999"; void b.offsetHeight; requestAnimationFrame(function () { b.style.opacity = ""; }); }
   [300, 1500].forEach(function (t) { setTimeout(nudge, t); });
   setTimeout(function () {
     var a = document.getElementById("app");
     if (a && a.offsetHeight > 40) { sessionStorage.removeItem("lc_try"); sessionStorage.removeItem("lc_blank"); return; }
+    /* a panel docked behind another tab has no size yet — that is not a blank panel, leave it alone */
+    if (document.hidden || !window.innerWidth || !window.innerHeight || (a && a.childElementCount > 0)) return;
     if (!sessionStorage.getItem("lc_blank")) { sessionStorage.setItem("lc_blank", "1"); location.reload(); }
   }, 3000);
 
@@ -103,7 +107,7 @@
     x.onreadystatechange = function () { if (x.readyState === 4 && !done) { done = true; clearTimeout(t); cb(x.status === 200 ? x.responseText : null); } };
     try { x.open("GET", url, true); if (hdr) for (var h in hdr) x.setRequestHeader(h, hdr[h]); x.send(); } catch (e) { done = true; clearTimeout(t); cb(null); }
   }
-  var busy = false;
+  var busy = false, lastFail = "";
   /* cb(state): "none" | "ready" (new version downloaded) | "fail" */
   function check(cb) {
     cb = cb || function () {};
@@ -117,7 +121,7 @@
     }
     getVer(function (t) {
       var vj = null; try { vj = JSON.parse(t); } catch (e) {}
-      if (!vj || !vj.v || !vj.files) { busy = false; cb("fail"); return; }
+      if (!vj || !vj.v || !vj.files) { busy = false; lastFail = "GitHub에 연결하지 못했어요 (인터넷·방화벽 확인)"; cb("fail"); return; }
       if (cmp(vj.v, VER) <= 0 || st.bad.indexOf(vj.v) >= 0) { busy = false; cb("none"); return; }
       if (vj.minInstalled && cmp(bundled.v, vj.minInstalled) < 0) { busy = false; cb("reinstall"); return; }
       if (st.cur === vj.v && validDir(ROOT + "/" + vj.v, vj.v)) { busy = false; cb("ready", vj.v); return; }
@@ -126,13 +130,17 @@
       FILES.forEach(function (f) {
         get(RAW + "main/releases/" + vj.v + "/" + f + "?t=" + Date.now(), function (txt) {
           if (failed) return;
-          if (txt === null || txt.length !== vj.files[f] || !wr(tmp + "/" + f, txt)) { failed = true; busy = false; cb("fail"); return; }
+          if (txt === null || txt.length !== vj.files[f] || !wr(tmp + "/" + f, txt)) {
+            failed = true; busy = false;
+            lastFail = txt === null ? "파일을 내려받지 못했어요: " + f : txt.length !== vj.files[f] ? "받은 파일 크기가 달라요: " + f : "파일을 저장하지 못했어요: " + tmp;
+            cb("fail"); return;
+          }
           if (--left) return;
           wr(tmp + "/version.json", JSON.stringify(vj));
           var dst = ROOT + "/" + vj.v;
           try { fs.deleteFile(dst); } catch (e) {}
           var r = fs.rename(tmp, dst);
-          if (!(r && r.err === 0) || !validDir(dst, vj.v)) { busy = false; cb("fail"); return; }
+          if (!(r && r.err === 0) || !validDir(dst, vj.v)) { busy = false; lastFail = "업데이트 폴더를 만들지 못했어요: " + dst + " (err " + (r && r.err) + ")"; cb("fail"); return; }
           st.cur = vj.v; save(); busy = false; cb("ready", vj.v);
         });
       });
@@ -144,7 +152,7 @@
   }
   document.getElementById("updGo").onclick = function () { location.reload(); };
   document.getElementById("updX").onclick = function () { document.getElementById("upd").style.display = "none"; };
-  window.__LOADER__ = { check: check, version: VER, installed: bundled.v };
+  window.__LOADER__ = { check: check, version: VER, installed: bundled.v, lastFail: function () { return lastFail; }, root: ROOT };
   setTimeout(function () { check(function (s, v) { if (s === "ready") banner(v); }); }, 2500);
   setInterval(function () { check(function (s, v) { if (s === "ready") banner(v); }); }, 3 * 3600 * 1000);
 })();

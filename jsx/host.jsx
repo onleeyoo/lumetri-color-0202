@@ -193,11 +193,27 @@ var LC0202 = (function () {
         return null;
     }
     function addLumetri(tg) {
+        try { if (tg.seq.videoTracks[tg.t].isLocked()) throw new Error("locked"); } catch (eL) { if (eL.message === "locked") throw eL; }
         var it = qeItem(tg);
-        if (!it) throw new Error("QE clip not found");
+        if (!it) throw new Error("noqe");
         var fx = lumiFx();
-        if (!fx) throw new Error("Lumetri Color effect not found");
+        if (!fx) throw new Error("nofx");
         it.addVideoEffect(fx);
+    }
+    /* why adding failed, for the panel's message and the Info tab's diagnostics */
+    function addFailInfo(tg, err) {
+        var a = [];
+        try { for (var i = 0; i < tg.clip.components.numItems; i++) a.push(tg.clip.components[i].displayName); } catch (e) {}
+        var kind = "";
+        try { var pi = tg.clip.projectItem; kind = !pi ? "noitem" : (pi.isSequence && pi.isSequence()) ? "nested" : (pi.isMulticamClip && pi.isMulticamClip()) ? "multicam" : (pi.isAdjustmentLayer && pi.isAdjustmentLayer()) ? "adjustment" : "media"; } catch (e2) {}
+        return { ok: false, why: "addfail", reason: err || "notadded", kind: kind, fx: lumiName, comps: a.join(","), track: "V" + (tg.t + 1), pp: app.version, loc: $.locale };
+    }
+    function diag() {
+        var o = { pp: app.version, build: app.build, loc: $.locale, os: $.os, fx: null, seq: null, target: null };
+        try { var f = lumiFx(); o.fx = f ? lumiName : "NOT FOUND"; } catch (e) { o.fx = "err " + e; }
+        try { var s = seq(); o.seq = s ? s.name : null; } catch (e2) {}
+        try { var tg = target(); if (tg) o.target = { name: tg.clip.name, track: "V" + (tg.t + 1), how: tg.how, lumetri: lumis(tg.clip).length }; } catch (e3) {}
+        return JSON.stringify(o);
     }
     /* after adding, the DOM can lag a moment (and the clip object can be stale) → look again */
     function lumisAfterAdd(tg) {
@@ -303,9 +319,9 @@ var LC0202 = (function () {
         if (!tg) return JSON.stringify({ ok: false, why: "noclip" });
         var ls = lumis(tg.clip), added = false;
         if (!ls.length || req.add) {
-            addLumetri(tg);
+            try { addLumetri(tg); } catch (eA) { return JSON.stringify(addFailInfo(tg, eA.message)); }
             ls = lumisAfterAdd(tg);
-            if (!ls.length) return JSON.stringify({ ok: false, why: "addfail", fx: lumiName, comps: (function () { var a = []; try { for (var i = 0; i < tg.clip.components.numItems; i++) a.push(tg.clip.components[i].displayName + "/" + tg.clip.components[i].matchName); } catch (e) {} return a.join(","); })() });
+            if (!ls.length) return JSON.stringify(addFailInfo(tg, ""));
             added = true;
             /* adding the effect is its own step (its own undo entry in Premiere); the panel sends the values in a second call */
             if (req.nums || req.strs || req.commit || req.scommit) return JSON.stringify({ ok: true, n: 0, added: true, resend: true, inst: ls.length - 1, count: ls.length });
@@ -361,7 +377,7 @@ var LC0202 = (function () {
         var tg = target();
         if (!tg) return "noclip";
         var ls = lumis(tg.clip);
-        if (!ls.length) { addLumetri(tg); ls = lumisAfterAdd(tg); if (!ls.length) return "addfail"; }
+        if (!ls.length) { try { addLumetri(tg); } catch (eA) { return "addfail"; } ls = lumisAfterAdd(tg); if (!ls.length) return "addfail"; }
         var comp = pick(ls, inst), ps = comp.properties, bi = -1;
         for (var i = 0; i < ps.numItems; i++) { if (ps[i].displayName === "HDR White") { bi = i + 1; break; } }
         if (bi < 0 || bi >= ps.numItems) bi = 9;
@@ -400,12 +416,14 @@ var LC0202 = (function () {
     }
 
     /* one round trip per tick: the fingerprint, plus the full state only when it changed */
-    function poll(last, inst) {
-        var g = sig();
+    /* deep = also fingerprint curves / wheels / HSL (QE, heavier). A light poll keeps the last deep part. */
+    function poll(last, inst, deep) {
+        var g = sig(deep);
+        if (!deep) { var lp = String(last).split("|"), gp = g.split("|"); if (gp.length === 4 && lp.length === 4 && lp[0] === gp[0]) { gp[3] = lp[3]; g = gp.join("|"); } }
         if (g === last) return "=";
         return g + "\n" + state(inst);
     }
-    function sig() {
+    function sig(deep) {
         var tg = target();
         if (!tg) return seq() ? "noclip" : "noseq";
         var L = lumis(tg.clip), h = 0;
@@ -422,16 +440,18 @@ var LC0202 = (function () {
             }
         }
         /* curves / wheels / HSL live only in QE text params → include them, so ⌘Z on those shows up right away too */
-        if (L.length) try {
+        var h2 = "-";
+        if (L.length && deep) try {
+            h2 = 0;
             var it = qeItem(tg), ql = it ? qeLumis(it) : [];
             for (var qi = 0; qi < ql.length; qi++) for (var qj = 0; qj < QSTR.length; qj++) {
                 var qt; try { qt = String(ql[qi].getParamValue(qstr(L[Math.min(qi, L.length - 1)], QSTR[qj]))); } catch (eq) { continue; }
                 var y = qt.length; for (var qc = 0; qc < qt.length; qc++) y = (y * 31 + qt.charCodeAt(qc)) | 0;
-                h = (h * 31 + y) | 0;
+                h2 = (h2 * 31 + y) | 0;
             }
         } catch (eQ) {}
-        return tg.clip.nodeId + "|" + L.length + "|" + h;
+        return tg.clip.nodeId + "|" + L.length + "|" + h + "|" + h2;
     }
 
-    return { poll: poll, state: state, set: set, sig: sig, frame: frame, setColor: setColor, autoTone: autoTone, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
+    return { diag: diag, poll: poll, state: state, set: set, sig: sig, frame: frame, setColor: setColor, autoTone: autoTone, _force: function (t, i) { force = (t === null || t === undefined) ? null : { t: t, i: i }; return "ok"; } };
 })();
