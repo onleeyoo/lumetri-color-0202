@@ -352,14 +352,15 @@ var LC0202 = (function () {
                 try { qc.setParamValue(qstr(comp, k), req.strs[k]); touchedQE = true; n++; } catch (e2) {}
             }
         }
-        /* commit = end of a gesture: put back the value from before the gesture (not recorded), then write the final
+        /* commit = end of a gesture: put back the value from before the gesture (not recorded, and without a redraw so the
+           picture doesn't blink back), then write the final
            value through QE so ONE undo step in Premiere goes back to where the gesture started */
         if (req.commit || req.scommit) {
             var it2 = qeItem(tg), qc2 = it2 ? qeLumis(it2)[idx] : null;
             if (req.commit) for (k in req.commit) {
                 if (!req.commit.hasOwnProperty(k) || !QN[k] || !qc2) continue;
                 var c = req.commit[k], p2 = prop(comp, k);
-                try { if (p2) p2.setValue(c.from, true); qc2.setParamValue(qname(comp, k), String(c.to)); n++; } catch (e3) { try { if (p2) p2.setValue(c.to, true); } catch (e4) {} }
+                try { if (p2) p2.setValue(c.from, false); qc2.setParamValue(qname(comp, k), String(c.to)); n++; } catch (e3) { try { if (p2) p2.setValue(c.to, true); } catch (e4) {} }
             }
             if (req.scommit && qc2) for (k in req.scommit) {
                 if (!req.scommit.hasOwnProperty(k)) continue;

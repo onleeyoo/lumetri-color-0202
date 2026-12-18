@@ -229,7 +229,8 @@
      While dragging, values go out live (not recorded). When the gesture ends (mouse up / short pause) the panel sends a
      "commit": Premiere gets the before→after change through QE, which IS recorded → one ⌘Z in Premiere = one panel change. */
   var COMM = { n: {}, s: {} }, gNum = {}, gStr = {}, gT = 0;
-  function scheduleGesture() { clearTimeout(gT); gT = setTimeout(endGesture, 450); }
+  /* while the mouse is still down, wait for the release (a commit mid-drag made the picture blink) */
+  function scheduleGesture() { clearTimeout(gT); gT = setTimeout(function () { if (S.dragging) { scheduleGesture(); return; } endGesture(); }, 450); }
   function endGesture() {
     clearTimeout(gT);
     var c = {}, sc = {}, any = false;
@@ -311,6 +312,7 @@
     var nk = Object.keys(pend.nums).length, sk = Object.keys(pend.strs).length, ck = !!(pend.commit || pend.scommit);
     if (!nk && !sk && !ck) { if (needState) { needState = false; pull(); } return; }
     var req = { inst: S.inst };
+    if (pend._retry) req._retry = 1;
     if (nk) req.nums = pend.nums;
     if (sk) req.strs = pend.strs;
     if (pend.commit && Object.keys(pend.commit).length) req.commit = pend.commit;
@@ -322,6 +324,16 @@
       var o = null; try { o = JSON.parse(r); } catch (e) {}
       if (!o || !o.ok) {
         lastErr = r || "no response";
+        /* a busy moment in Premiere can fail one call: try the same request once more quietly before saying anything */
+        if (!req._retry && !(o && o.why === "addfail")) {
+          req._retry = 1;
+          if (req.nums) Object.keys(req.nums).forEach(function (k) { if (!(k in pend.nums)) pend.nums[k] = req.nums[k]; });
+          if (req.strs) Object.keys(req.strs).forEach(function (k) { if (!(k in pend.strs)) pend.strs[k] = req.strs[k]; });
+          if (req.commit) pend.commit = Object.assign({}, req.commit, pend.commit || {});
+          if (req.scommit) pend.scommit = Object.assign({}, req.scommit, pend.scommit || {});
+          pend._retry = 1;
+          setTimeout(flush, 150); return;
+        }
         msg(o && o.why === "noclip" ? "Select a clip in the timeline." : (o && o.why === "addfail") ? addFailText(o) : "Could not apply (" + (r || "no response") + ")");
       } else {
         msg("");
@@ -339,10 +351,13 @@
   function msg(t) { $("#msg").textContent = t || ""; }
 
   /* ---------------- pull state ---------------- */
-  var lastJson = "";
+  var lastJson = "", readFails = 0;
   function pull(force) {
     return ensureHost().then(function () { return host("LC0202.state(" + (S.inst >= 0 ? S.inst : -1) + ")"); }).then(function (r) {
-      if (bad(r)) { hostOk = false; msg("Couldn't read the clip (" + (r || "no response") + ")"); return; }
+      /* reading can fail for a moment while Premiere is busy: only speak up if it keeps failing */
+      if (bad(r)) { hostOk = false; if (++readFails >= 3) msg("Couldn't read the clip (" + (r || "no response") + ")"); return; }
+      if (readFails >= 3) msg("");
+      readFails = 0;
       if (!force && r === lastJson) return;
       lastJson = r;
       var o; try { o = JSON.parse(r); } catch (e) { return; }
